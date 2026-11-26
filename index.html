@@ -1,0 +1,488 @@
+﻿<!DOCTYPE html>
+<html lang="es" class="h-full">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#080c14" />
+  <meta name="description" content="Panel de inventario y punto de venta para tienda de celulares y accesorios. Controla stock, ventas y movimientos." />
+  <title>Eduardo Inventario · Panel de control</title>
+
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%2310b981'/%3E%3Cpath d='M8 6h8a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z' fill='%23080c14'/%3E%3Cpath d='M10 8h4' stroke='%2310b981' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            display: ['"Plus Jakarta Sans"', 'Inter', 'system-ui', 'sans-serif'],
+          },
+          boxShadow: {
+            glow: '0 0 0 1px rgba(16,185,129,.2), 0 12px 45px -16px rgba(16,185,129,.5)',
+            card: 'inset 0 1px 0 0 rgba(148,163,184,.04), 0 24px 48px -32px rgba(2,6,23,.95)',
+          },
+        },
+      },
+    };
+  </script>
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+
+  <style>
+    :root { color-scheme: dark; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background-color: #080c14;
+      font-family: 'Inter', system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    ::selection { background: rgba(16,185,129,.3); color: #fff; }
+
+    * { scrollbar-width: thin; scrollbar-color: #334155 transparent; }
+    *::-webkit-scrollbar { width: 8px; height: 8px; }
+    *::-webkit-scrollbar-track { background: transparent; }
+    *::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
+    *::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    /* ---------- Componentes base ---------- */
+    .card {
+      border-radius: 1rem;
+      border: 1px solid rgba(31, 41, 55, .8);
+      background:
+        linear-gradient(180deg, rgba(15, 22, 34, .92), rgba(11, 17, 27, .82));
+      box-shadow: inset 0 1px 0 0 rgba(148, 163, 184, .04), 0 24px 48px -32px rgba(2, 6, 23, .95);
+    }
+
+    .field {
+      width: 100%;
+      border-radius: .75rem;
+      border: 1px solid #334155;
+      background-color: rgba(8, 12, 20, .55);
+      padding: .625rem .875rem;
+      font-size: .875rem;
+      line-height: 1.35rem;
+      color: #f1f5f9;
+      outline: none;
+      transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
+    }
+    .field::placeholder { color: #475569; }
+    .field:hover { border-color: #475569; }
+    .field:focus {
+      border-color: rgba(16, 185, 129, .7);
+      background-color: rgba(8, 12, 20, .8);
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, .12);
+    }
+    .field:disabled { opacity: .55; cursor: not-allowed; }
+    select.field {
+      appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right .75rem center;
+      padding-right: 2.25rem;
+    }
+    input[type="number"]::-webkit-outer-spin-button,
+    input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    input[type="number"] { -moz-appearance: textfield; }
+    input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
+
+    .nav-item {
+      display: flex;
+      width: 100%;
+      align-items: center;
+      gap: .75rem;
+      border-radius: .75rem;
+      padding: .625rem .75rem;
+      font-size: .875rem;
+      font-weight: 500;
+      color: #94a3b8;
+      transition: background-color .15s ease, color .15s ease, box-shadow .15s ease;
+      text-align: left;
+    }
+    .nav-item:hover { background: rgba(30, 41, 59, .55); color: #e2e8f0; }
+    .nav-item.is-active {
+      background: rgba(16, 185, 129, .12);
+      color: #6ee7b7;
+      box-shadow: inset 0 0 0 1px rgba(16, 185, 129, .35);
+    }
+    .nav-item.is-active svg { color: #34d399; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: .5rem;
+      border-radius: .75rem;
+      padding: .625rem 1rem;
+      font-size: .875rem;
+      font-weight: 600;
+      line-height: 1.25rem;
+      transition: all .15s ease;
+      white-space: nowrap;
+      outline: none;
+    }
+    .btn:focus-visible { box-shadow: 0 0 0 2px #080c14, 0 0 0 4px rgba(16, 185, 129, .65); }
+    .btn:disabled { opacity: .4; pointer-events: none; }
+    .btn:active { transform: scale(.98); }
+    .btn-primary {
+      background: #10b981;
+      color: #022c22;
+      box-shadow: 0 10px 30px -14px rgba(16, 185, 129, .8);
+    }
+    .btn-primary:hover { background: #34d399; color: #022c22; }
+    .btn-outline-emerald {
+      background: rgba(16, 185, 129, .06);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, .35);
+    }
+    .btn-outline-emerald:hover {
+      background: rgba(16, 185, 129, .13);
+      border-color: rgba(52, 211, 153, .55);
+      color: #a7f3d0;
+    }
+    .btn-secondary {
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid #334155;
+    }
+    .btn-secondary:hover { background: #273449; border-color: #475569; }
+    .btn-ghost { color: #94a3b8; }
+    .btn-ghost:hover { background: rgba(30, 41, 59, .6); color: #f1f5f9; }
+    .btn-danger { background: rgba(244, 63, 94, .12); color: #fda4af; border: 1px solid rgba(244, 63, 94, .3); }
+    .btn-danger:hover { background: rgba(244, 63, 94, .2); color: #fecdd3; }
+    .btn-sm { padding: .4rem .7rem; font-size: .75rem; border-radius: .625rem; }
+
+    .icon-btn {
+      display: inline-grid;
+      place-items: center;
+      height: 2.125rem;
+      width: 2.125rem;
+      border-radius: .625rem;
+      color: #94a3b8;
+      transition: all .15s ease;
+      outline: none;
+    }
+    .icon-btn:hover { background: rgba(30, 41, 59, .75); color: #f1f5f9; }
+    .icon-btn:focus-visible { box-shadow: 0 0 0 2px #080c14, 0 0 0 4px rgba(16, 185, 129, .6); }
+    .icon-btn:disabled { opacity: .3; pointer-events: none; }
+    .icon-btn-danger:hover { background: rgba(244, 63, 94, .14); color: #fda4af; }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: .4rem;
+      border-radius: 999px;
+      border: 1px solid #334155;
+      background: rgba(15, 22, 34, .65);
+      padding: .35rem .75rem;
+      font-size: .75rem;
+      font-weight: 500;
+      color: #94a3b8;
+      transition: all .15s ease;
+      white-space: nowrap;
+    }
+    .chip:hover { border-color: #475569; color: #e2e8f0; }
+    .chip.is-active { border-color: rgba(16, 185, 129, .35); background: rgba(16, 185, 129, .12); color: #6ee7b7; }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: .35rem;
+      border-radius: 999px;
+      padding: .2rem .55rem;
+      font-size: .6875rem;
+      font-weight: 600;
+      line-height: 1rem;
+      white-space: nowrap;
+    }
+
+    .table-head {
+      background: rgba(15, 22, 34, .9);
+      font-size: .6875rem;
+      font-weight: 600;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: #64748b;
+    }
+
+    .toast {
+      display: flex;
+      align-items: flex-start;
+      gap: .75rem;
+      width: min(22rem, calc(100vw - 2rem));
+      border-radius: .875rem;
+      border: 1px solid #334155;
+      background: rgba(15, 22, 34, .97);
+      box-shadow: 0 22px 50px -24px rgba(0, 0, 0, .9);
+      padding: .8rem .9rem;
+      animation: toast-in .25s cubic-bezier(.2, .8, .3, 1) both;
+      backdrop-filter: blur(12px);
+    }
+    .toast.is-leaving { animation: toast-out .2s ease-in both; }
+
+    /* ---------- Animaciones ---------- */
+    @keyframes fade-up {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes pop-in {
+      from { opacity: 0; transform: translateY(12px) scale(.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes toast-in {
+      from { opacity: 0; transform: translateY(10px) scale(.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes toast-out {
+      from { opacity: 1; transform: translateY(0); }
+      to { opacity: 0; transform: translateY(8px); }
+    }
+    @keyframes grow-bar {
+      from { transform: scaleY(0); }
+      to { transform: scaleY(1); }
+    }
+    @keyframes loading-bar {
+      0% { transform: translateX(-110%); }
+      100% { transform: translateX(320%); }
+    }
+    .animate-in { animation: fade-up .35s cubic-bezier(.2, .7, .3, 1) both; }
+    .animate-fade { animation: fade-in .25s ease-out both; }
+    .modal-overlay { animation: fade-in .18s ease-out both; }
+    .modal-panel { animation: pop-in .24s cubic-bezier(.2, .8, .3, 1) both; }
+    .chart-bar { transform-origin: bottom; animation: grow-bar .55s cubic-bezier(.2, .8, .3, 1) both; }
+    .boot-bar { animation: loading-bar 1.2s ease-in-out infinite; }
+
+    .hover-lift { transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
+    .hover-lift:hover { transform: translateY(-2px); border-color: rgba(71, 85, 105, .9); }
+
+    .scrollbar-none { scrollbar-width: none; }
+    .scrollbar-none::-webkit-scrollbar { display: none; }
+
+    /* ---------- Ticket ---------- */
+    .ticket {
+      background: #ffffff;
+      color: #0f172a;
+      font-family: 'Courier New', ui-monospace, monospace;
+      width: 100%;
+      max-width: 360px;
+      margin: 0 auto;
+      padding: 1.4rem 1.2rem;
+      border-radius: .5rem;
+    }
+    .ticket hr { border: 0; border-top: 1px dashed #94a3b8; margin: .75rem 0; }
+
+    /* ---------- Impresión ---------- */
+    @media print {
+      @page { margin: 6mm; }
+      body { background: #fff !important; }
+      body > *:not(#modal-root) { display: none !important; }
+      #modal-root { position: static !important; }
+      #modal-root .modal-overlay {
+        position: static !important;
+        background: #fff !important;
+        backdrop-filter: none !important;
+        padding: 0 !important;
+        display: block !important;
+        overflow: visible !important;
+      }
+      #modal-root .modal-panel {
+        background: #fff !important;
+        border: 0 !important;
+        box-shadow: none !important;
+        max-width: none !important;
+        width: 100% !important;
+        padding: 0 !important;
+        overflow: visible !important;
+      }
+      .no-print { display: none !important; }
+      .ticket-wrap { background: #fff !important; border: 0 !important; padding: 0 !important; }
+      .ticket { max-width: 80mm; box-shadow: none !important; border-radius: 0; padding: 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+  </style>
+</head>
+
+<body class="min-h-full text-slate-200 antialiased">
+  <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[120] focus:rounded-lg focus:bg-emerald-500 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-[#022c22]">Saltar al contenido</a>
+
+  <!-- Fondo decorativo -->
+  <div class="pointer-events-none fixed inset-0 -z-10 overflow-hidden" aria-hidden="true">
+    <div class="absolute -top-48 left-1/3 h-[28rem] w-[28rem] rounded-full bg-emerald-500/10 blur-[130px]"></div>
+    <div class="absolute -bottom-40 -right-20 h-[26rem] w-[26rem] rounded-full bg-emerald-500/[0.07] blur-[130px]"></div>
+    <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(15,22,34,.7),transparent_65%)]"></div>
+  </div>
+
+  <!-- Menú lateral -->
+  <aside id="sidebar" class="fixed inset-y-0 left-0 z-50 flex w-[264px] -translate-x-full flex-col border-r border-slate-800/70 bg-[#080c14]/95 backdrop-blur-xl transition-transform duration-300 ease-out lg:translate-x-0" aria-label="Navegación principal">
+    <div class="flex h-16 shrink-0 items-center gap-3 border-b border-slate-800/60 px-5">
+      <div class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-emerald-400 to-green-400 text-[#022c22] shadow-glow">
+        <i data-lucide="smartphone" class="h-5 w-5"></i>
+      </div>
+      <div class="min-w-0">
+        <p id="sidebar-negocio" class="truncate font-display text-sm font-bold tracking-tight text-white">Eduardo Store</p>
+        <p class="text-[10px] uppercase tracking-[0.2em] text-slate-500">Control de inventario</p>
+      </div>
+      <button type="button" data-action="cerrar-sidebar" class="icon-btn ml-auto lg:hidden" aria-label="Cerrar menú">
+        <i data-lucide="x" class="h-5 w-5"></i>
+      </button>
+    </div>
+
+    <nav class="flex-1 space-y-1 overflow-y-auto p-3">
+      <p class="px-3 pb-2 pt-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-600">Principal</p>
+
+      <button type="button" data-nav="panel" class="nav-item">
+        <i data-lucide="layout-dashboard" class="h-[18px] w-[18px] shrink-0"></i>
+        <span>Panel de control</span>
+      </button>
+
+      <button type="button" data-nav="inventario" class="nav-item">
+        <i data-lucide="package" class="h-[18px] w-[18px] shrink-0"></i>
+        <span class="flex-1 text-left">Inventario</span>
+        <span id="nav-badge-stock" class="hidden min-w-5 rounded-full bg-amber-400/15 px-1.5 py-0.5 text-center text-[10px] font-bold text-amber-300 ring-1 ring-inset ring-amber-400/20">0</span>
+      </button>
+
+      <button type="button" data-nav="ventas" class="nav-item">
+        <i data-lucide="shopping-cart" class="h-[18px] w-[18px] shrink-0"></i>
+        <span class="flex-1 text-left">Punto de venta</span>
+      </button>
+
+      <button type="button" data-nav="movimientos" class="nav-item">
+        <i data-lucide="arrow-left-right" class="h-[18px] w-[18px] shrink-0"></i>
+        <span>Movimientos</span>
+      </button>
+
+      <p class="px-3 pb-2 pt-5 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-600">Sistema</p>
+
+      <button type="button" data-nav="ajustes" class="nav-item">
+        <i data-lucide="settings" class="h-[18px] w-[18px] shrink-0"></i>
+        <span>Ajustes</span>
+      </button>
+
+      <div class="mx-3 mt-4 rounded-xl border p-3" style="background:linear-gradient(135deg, rgba(16,185,129,.14), rgba(6,78,59,.22)); border-color:rgba(16,185,129,.28);">
+        <div class="flex items-start gap-2.5">
+          <i data-lucide="sparkles" class="mt-0.5 h-4 w-4 shrink-0 text-emerald-300"></i>
+          <div>
+            <p class="text-xs font-semibold text-slate-100">Venta rápida</p>
+            <p class="mt-0.5 text-[11px] leading-relaxed text-slate-400">Arma el carrito y descuenta el stock automáticamente.</p>
+            <button type="button" data-nav="ventas" class="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-300 hover:text-emerald-200">
+              Abrir caja <i data-lucide="arrow-right" class="h-3 w-3"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <div class="shrink-0 space-y-2 border-t border-slate-800/60 p-3">
+      <div class="rounded-2xl border border-slate-800 bg-gradient-to-br from-slate-900 to-slate-950 p-3">
+        <div class="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+          <i data-lucide="boxes" class="h-3.5 w-3.5"></i> Valor en inventario
+        </div>
+        <p id="sidebar-valor" class="mt-1.5 font-display text-lg font-bold tabular-nums text-white">$0,00</p>
+        <div class="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+          <span id="sidebar-unidades" class="tabular-nums">0 unidades</span>
+          <button type="button" data-nav="inventario" class="font-semibold text-emerald-400 hover:text-emerald-300">Ver todo</button>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 rounded-xl border border-slate-800/70 bg-slate-900/40 px-3 py-2 text-[11px] text-slate-500">
+        <span id="sidebar-dot" class="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400"></span>
+        <span id="sidebar-modo" class="truncate">Modo demo local</span>
+        <span class="ml-auto shrink-0 text-slate-600">v1.0</span>
+      </div>
+    </div>
+  </aside>
+
+  <div id="sidebar-overlay" class="fixed inset-0 z-40 hidden bg-[#080c14]/75 backdrop-blur-sm lg:hidden" data-action="cerrar-sidebar" aria-hidden="true"></div>
+
+  <!-- Contenido -->
+  <div class="flex min-h-screen flex-col lg:pl-[264px]">
+    <header class="sticky top-0 z-30 border-b border-slate-800/60 bg-[#080c14]/80 backdrop-blur-xl">
+      <div class="flex h-16 items-center gap-2.5 px-4 sm:gap-3 sm:px-6 lg:px-8">
+        <button type="button" data-action="abrir-sidebar" class="icon-btn -ml-1 lg:hidden" aria-label="Abrir menú">
+          <i data-lucide="menu" class="h-5 w-5"></i>
+        </button>
+
+        <div class="min-w-0 flex-1">
+          <h1 id="page-title" class="truncate font-display text-base font-bold tracking-tight text-white sm:text-lg">Panel de control</h1>
+          <p id="page-subtitle" class="hidden truncate text-xs text-slate-500 sm:block">Resumen general de tu inventario y ventas</p>
+        </div>
+
+        <div class="hidden items-center gap-2 rounded-xl border border-slate-800/80 bg-slate-900/40 px-3 py-2 text-xs text-slate-400 xl:flex">
+          <i data-lucide="calendar-days" class="h-4 w-4 text-slate-500"></i>
+          <span id="fecha-top">—</span>
+        </div>
+
+        <div id="env-badge" class="hidden sm:inline-flex"></div>
+
+        <button type="button" data-action="alertas" class="icon-btn relative" aria-label="Ver alertas de stock" title="Alertas de stock">
+          <i data-lucide="bell" class="h-[18px] w-[18px]"></i>
+          <span id="top-alertas-count" class="absolute -right-0.5 -top-0.5 hidden min-w-4 rounded-full bg-rose-500 px-1 text-center text-[9px] font-bold leading-4 text-white">0</span>
+        </button>
+
+        <button type="button" data-action="nueva-venta" class="btn btn-outline-emerald px-3 sm:px-4">
+          <i data-lucide="plus" class="h-4 w-4"></i>
+          <span class="hidden sm:inline">Nueva venta</span>
+          <span class="sm:hidden">Vender</span>
+        </button>
+      </div>
+    </header>
+
+    <main id="main" class="mx-auto w-full max-w-[1600px] flex-1 px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
+      <div id="view"></div>
+    </main>
+
+    <footer class="mx-auto flex w-full max-w-[1600px] flex-col items-center justify-between gap-2 px-4 pb-6 text-[11px] text-slate-600 sm:flex-row sm:px-6 lg:px-8">
+      <p>Eduardo Inventario · Control de stock y ventas</p>
+      <p class="flex items-center gap-1.5">
+        <i data-lucide="lock" class="h-3 w-3"></i>
+        <span id="footer-modo">Datos guardados en este dispositivo</span>
+      </p>
+    </footer>
+  </div>
+
+  <!-- Notificaciones -->
+  <div id="toasts" class="pointer-events-none fixed bottom-24 right-4 z-[80] flex flex-col items-end gap-2 sm:right-6 xl:bottom-6" aria-live="polite" aria-atomic="false"></div>
+
+  <!-- Modales -->
+  <div id="modal-root"></div>
+
+  <!-- Pantalla de carga -->
+  <div id="boot" class="fixed inset-0 z-[110] grid place-items-center bg-[#080c14]">
+    <div class="text-center">
+      <div class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-emerald-400 to-green-400 text-[#022c22] shadow-glow">
+        <i data-lucide="smartphone" class="h-7 w-7"></i>
+      </div>
+      <p class="mt-4 font-display text-lg font-bold text-white">Eduardo Inventario</p>
+      <div class="mx-auto mt-3 h-1 w-40 overflow-hidden rounded-full bg-slate-800">
+        <div class="boot-bar h-full w-1/3 rounded-full bg-emerald-400"></div>
+      </div>
+      <p class="mt-3 text-xs text-slate-500">Cargando tu inventario…</p>
+    </div>
+  </div>
+
+  <noscript>
+    <div class="fixed inset-0 z-[120] grid place-items-center bg-[#080c14] p-6 text-center">
+      <div class="max-w-sm">
+        <p class="font-display text-lg font-bold text-white">JavaScript está desactivado</p>
+        <p class="mt-2 text-sm text-slate-400">Activa JavaScript en tu navegador para usar el panel de inventario.</p>
+      </div>
+    </div>
+  </noscript>
+
+  <script src="app.js"></script>
+</body>
+</html>
