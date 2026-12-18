@@ -6,7 +6,8 @@ SPA de inventario, punto de venta y servicios técnicos para **Eduardo Store**. 
 
 - **Selector global de local** en el encabezado: `Todos`, `Local San Martín`, `Local DoralBaralt`. Filtra panel, inventario, punto de venta, movimientos y servicios.
 - **Panel de control** con ventas del día, ingresos de 7 días, valor del inventario, margen potencial, alertas y resumen de servicios técnicos del local activo.
-- **Inventario** con stock independiente por local, búsqueda, filtros, orden, paginación, edición, eliminación y exportación CSV con columnas por local.
+- **Inventario** con stock independiente por local, búsqueda, filtros, orden, paginación, edición, eliminación, **imagen por producto** y exportación CSV con columnas por local.
+- **Imágenes de productos** en formato `.webp`: se seleccionan desde el formulario del producto, se convierten y comprimen en el navegador (máx. 900 px) y se suben a la carpeta `images/` del repositorio de GitHub mediante la API de GitHub.
 - **Punto de venta** con catálogo, carrito, descuentos, métodos de pago, control de stock por local y comprobante imprimible. Si el local global es `Todos`, se elige el local de venta en “Vender en”.
 - **Servicios técnicos** con alta, edición, eliminación, cambio rápido de estado, filtros, búsqueda, paginación y enlace directo a WhatsApp del cliente.
 - **Movimientos** de ventas, entradas, ajustes y creaciones, con la columna `Local` y filtro por local.
@@ -20,8 +21,9 @@ SPA de inventario, punto de venta y servicios técnicos para **Eduardo Store**. 
 
 ```text
 index.html                    Estructura, Tailwind CDN, Lucide y estilos.
-app.js                        Estado, vistas, carrito, servicios y capa API.
-google-apps-script/Code.gs    Backend de Apps Script (v3) para pegar en tu hoja.
+app.js                        Estado, vistas, carrito, servicios, imágenes y capa API.
+google-apps-script/Code.gs    Backend de Apps Script (v4) para pegar en tu hoja.
+images/                       Carpeta de imágenes .webp de los productos.
 README.md                     Documentación y contrato de la API.
 ```
 
@@ -43,9 +45,9 @@ La app ya apunta a tu implementación:
 const API_URL = 'https://script.google.com/macros/s/AKfycbyeP_6KXkTbdYTlarAMS7RnozvBe6h768SxopeJCklD1FfIpnN36rKAeX3uoRdFVeOMvw/exec';
 ```
 
-## Importante: actualiza Code.gs (v3) y vuelve a implementar
+## Importante: actualiza Code.gs (v4) y vuelve a implementar
 
-El frontend usa funciones del backend **v3** (stock separado por local y hoja `Servicios_Tecnicos`). Si la implementación publicada sigue en v2, la app no verá el stock por local ni los servicios y algunas acciones devolverán `Acción no reconocida`.
+El frontend usa funciones del backend **v4** (stock separado por local, hoja `Servicios_Tecnicos` y columna `Imagen`). Si la implementación publicada sigue en v2 o v3, la app no verá el stock por local, los servicios o las imágenes guardadas, y algunas acciones devolverán `Acción no reconocida`.
 
 1. Abre tu hoja de cálculo → **Extensiones → Apps Script**.
 2. Reemplaza todo el contenido de `Code.gs` por el archivo `google-apps-script/Code.gs` del proyecto.
@@ -55,12 +57,13 @@ El frontend usa funciones del backend **v3** (stock separado por local y hoja `S
 6. Copia la nueva URL `/exec`. Si cambió, actualízala en `API_URL` dentro de `app.js`.
 7. Recarga la app. Debe aparecer **API conectada** y tus productos con el stock migrado.
 
-La implementación v3:
+La implementación v4:
 
 - Detecta la fila de encabezados y las columnas **por nombre**, sin importar si hay una columna vacía a la izquierda, filas de resumen arriba o columnas extra como `Precio_Bs`.
 - Ignora filas de resumen, encabezados repetidos y filas sin SKU.
 - Lee `Inventario`, `Movimientos` y `Servicios_Tecnicos`.
 - Agrega automáticamente `Stock_SanMartin` y `Stock_DoralBaralt` a `Inventario` la primera vez que lee productos. El stock existente de `Stock_Actual` se asigna a **San Martín** y **DoralBaralt** queda en `0`; luego puedes redistribuirlo editando cada producto.
+- Agrega automáticamente la columna `Imagen` a `Inventario` para guardar la URL de la imagen `.webp` del producto.
 - Mantiene `Stock_Actual` como el total (`Stock_SanMartin + Stock_DoralBaralt`).
 - Agrega automáticamente la columna `Local` y las columnas de historial a `Movimientos` (`Grupo`, `Numero`, `Cliente`, `MetodoPago`, `Descuento`, `Ganancia`, `Costo_Unitario`). Tus columnas y datos existentes se conservan.
 - Crea la hoja `Servicios_Tecnicos` con sus encabezados si no existe.
@@ -91,6 +94,7 @@ La fila de encabezados puede estar en cualquier fila (por ejemplo, debajo de un 
 | `Stock_Minimo` | No | Umbral de alerta por local; por defecto `0`. |
 | `Stock_SanMartin` | No | Se agrega automáticamente. Stock del Local San Martín. |
 | `Stock_DoralBaralt` | No | Se agrega automáticamente. Stock del Local DoralBaralt. |
+| `Imagen` | No | Se agrega automáticamente. URL pública de la imagen `.webp` del producto. |
 
 Columnas adicionales, como `Precio_Bs` o campos propios, se ignoran para la lectura. Al crear un producto desde el dashboard, esas columnas extra quedan vacías en la fila nueva; si usas fórmulas, puedes arrastrarlas o usar `ARRAYFORMULA`. Los datos existentes no se modifican.
 
@@ -140,10 +144,10 @@ Los ingresos por servicios técnicos se calculan como la suma de `Precio_USD` de
 
 | Acción | URL | Respuesta |
 | --- | --- | --- |
-| Productos | `?action=productos` | `{ "ok": true, "version": 3, "productos": [...] }` |
-| Movimientos | `?action=movimientos` | `{ "ok": true, "version": 3, "movimientos": [...] }` |
-| Servicios | `?action=servicios` | `{ "ok": true, "version": 3, "servicios": [...] }` |
-| Estado | `?action=ping` | `{ "ok": true, "version": 3 }` |
+| Productos | `?action=productos` | `{ "ok": true, "version": 4, "productos": [...] }` |
+| Movimientos | `?action=movimientos` | `{ "ok": true, "version": 4, "movimientos": [...] }` |
+| Servicios | `?action=servicios` | `{ "ok": true, "version": 4, "servicios": [...] }` |
+| Estado | `?action=ping` | `{ "ok": true, "version": 4 }` |
 
 Si `ok` es `false`, incluye `error`:
 
@@ -192,7 +196,8 @@ Acciones antiguas compatibles: `movimiento`, `crear_producto`, `editar_producto`
   "stock": 15,
   "stockSanMartin": 9,
   "stockDoralBaralt": 6,
-  "stockMinimo": 5
+  "stockMinimo": 5,
+  "imagen": "https://raw.githubusercontent.com/JesusMatuss/EduCalle24/main/images/acc-001-abc123.webp"
 }
 ```
 
@@ -247,6 +252,33 @@ Tipos válidos: `venta`, `entrada`, `ajuste`, `creacion`.
 
 Estados válidos: `Pendiente`, `Listo`, `Entregado`.
 
+## Imágenes de productos (`images/*.webp`)
+
+La carpeta **`images/`** del repositorio guarda las fotos de los productos en formato `.webp`. La subida se hace **desde el navegador** usando la API de GitHub, sin servidores adicionales.
+
+### Cómo funciona
+
+1. En **Inventario → Nuevo producto / Editar producto**, pulsa **Subir imagen** y elige un JPG, PNG o WebP (máximo 15 MB).
+2. El navegador redimensiona la imagen a un máximo de **900 px** por lado y la convierte a **`.webp`** con calidad **82 %**. Verás el peso original, el peso final y el porcentaje de ahorro antes de guardar.
+3. Al guardar el producto, la app sube el archivo a `images/<sku>-<marca>.webp` en GitHub y guarda su URL pública en la columna `Imagen` de la hoja `Inventario`.
+4. La imagen se muestra como miniatura en inventario, punto de venta, carrito y reabastecimiento.
+5. Si reemplazas la imagen, la quitas o eliminas el producto, la app intenta borrar el archivo anterior de `images/` para no acumular espacio en GitHub.
+
+### Configurar el token de GitHub (una sola vez)
+
+En **Ajustes → Imágenes de productos · GitHub**:
+
+1. **Repositorio**: `JesusMatuss/EduCalle24` (o el tuyo).
+2. **Rama**: `main`.
+3. **Token de GitHub**:
+   - GitHub → **Settings → Developer settings → Personal access tokens → Fine-grained tokens**.
+   - **Repository access**: solo el repositorio del proyecto.
+   - **Repository permissions → Contents: Read and write**.
+   - Genera el token, cópialo y pégalo en Ajustes. Pulsa **Guardar**.
+4. Sube una imagen desde el formulario de un producto.
+
+> **Seguridad y requisitos**: el token se guarda solo en `localStorage` de este navegador, no se incluye en los respaldos JSON y no se envía a Google Apps Script. Usa un token *fine-grained* limitado a este repositorio y revócalo si se filtra. El repositorio debe ser público para que las URLs `raw.githubusercontent.com` de las imágenes se vean sin autenticación. La app no permite subir imágenes sin token configurado.
+
 ## Modo demo
 
 La app usa la API porque `API_URL` está configurada. Para trabajar sin conexión o probar la interfaz con datos de ejemplo, deja la constante vacía:
@@ -262,12 +294,14 @@ En modo demo se cargan **27 productos** (con stock dividido entre ambos locales)
 - `eduardo_inventario_servicios_v1`
 - `eduardo_inventario_config_v1`
 - `eduardo_inventario_origen_v1`
+- `eduardo_inventario_github_v1` (solo configuración de repo/rama/token de GitHub; nunca se exporta en respaldos)
 
 La configuración guarda también el local activo (`local`) y el local de venta (`ventaLocal`). Puedes restaurar la demo o borrar inventario, movimientos y servicios desde **Ajustes → Respaldo y datos**.
 
 ## Persistencia y errores
 
-- **Modo API**: productos, movimientos y servicios se leen del servidor. La configuración visual (nombre, teléfono, tasa, paginación, local activo) se guarda localmente.
+- **Modo API**: productos, movimientos y servicios se leen del servidor. La configuración visual (nombre, teléfono, tasa, paginación, local activo) y la configuración de GitHub se guardan localmente.
+- **Imágenes**: los archivos `.webp` viven en `images/` de GitHub y la URL se guarda en la columna `Imagen` de la hoja y en la caché local. Las imágenes no se guardan como base64 en la hoja ni en `localStorage`.
 - Se mantiene una **caché local** de los últimos datos cargados desde la API (incluidos servicios). Si el endpoint falla, la app muestra esa copia con un aviso y permite reintentar. Nunca mezcla datos demo con datos de la API.
 - Si la API devuelve filas sin SKU válido, la app muestra un error de configuración en lugar de inventario incorrecto.
 - Si una mutación falla, el backend revierte el stock cuando corresponde y la app no actualiza su estado local.
@@ -281,7 +315,13 @@ El respaldo exporta la versión 2 del formato e incluye `productos`, `movimiento
 ## Solución de problemas
 
 **La app dice “Sin conexión” o “Ningún producto tiene un SKU válido”.**
-Actualiza `Code.gs` con la versión v3 del proyecto, publica una nueva versión y recarga. Verifica que la hoja se llame `Inventario` y que existan los encabezados `ID_SKU`, `Producto`, `Precio_Venta_USD` y `Stock_Actual`.
+Actualiza `Code.gs` con la versión v4 del proyecto, publica una nueva versión y recarga. Verifica que la hoja se llame `Inventario` y que existan los encabezados `ID_SKU`, `Producto`, `Precio_Venta_USD` y `Stock_Actual`.
+
+**No se puede subir una imagen / error de token en GitHub.**
+Revisa en **Ajustes → Imágenes de productos · GitHub** que el repositorio y la rama existan y que el token sea un *fine-grained token* con permiso **Contents: Read and write**. Errores `401` indican token inválido o expirado; `403`, falta de permisos; `404`, repositorio/rama incorrectos. Si la imagen se subió pero no se ve, verifica que el repositorio sea público y que la URL en la columna `Imagen` sea `https://raw.githubusercontent.com/.../images/...webp`.
+
+**La columna `Imagen` no aparece en la hoja.**
+La agrega automáticamente `Code.gs` v4 la primera vez que lee el inventario. Si sigues con la implementación anterior, vuelve a desplegar el backend.
 
 **La API responde `Acción no reconocida` al usar servicios o guardar productos.**
 La implementación publicada es la anterior (v2). Vuelve a implementar `google-apps-script/Code.gs` y usa la URL `/exec` de la nueva versión.

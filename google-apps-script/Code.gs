@@ -1,10 +1,11 @@
 /**
- * Eduardo Inventario · API de Google Apps Script (v3)
+ * Eduardo Inventario · API de Google Apps Script (v4)
  * -------------------------------------------------------------------------
  * Compatible con la hoja existente:
  *  - Detecta la fila de encabezados y las columnas por nombre (no por posición).
  *  - Ignora filas de resumen o encabezados repetidos.
  *  - Maneja stock separado por local: Stock_SanMartin y Stock_DoralBaralt.
+ *  - Guarda la URL de la imagen .webp del producto en la columna Imagen.
  *  - Registra la columna Local en cada venta / movimiento.
  *  - Gestiona la hoja Servicios_Tecnicos (servicios técnicos del taller).
  *  - Mantiene las acciones antiguas (movimiento, crear_producto, editar_producto)
@@ -22,7 +23,7 @@
 const SHEET_INVENTARIO = 'Inventario';
 const SHEET_MOVIMIENTOS = 'Movimientos';
 const SHEET_SERVICIOS = 'Servicios_Tecnicos';
-const API_VERSION = 3;
+const API_VERSION = 4;
 
 const LOCAL_SAN_MARTIN = 'SanMartin';
 const LOCAL_DORAL_BARALT = 'DoralBaralt';
@@ -38,7 +39,8 @@ const INVENTORY_ALIASES = {
   stock: ['stockactual', 'stock', 'existencia', 'existencias', 'unidades'],
   stockMinimo: ['stockminimo', 'minimo', 'stockmin', 'minimostock'],
   stockSanMartin: ['stocksanmartin', 'stocklocalsanmartin', 'sanmartin'],
-  stockDoralBaralt: ['stockdoralbaralt', 'stocklocaldoralbaralt', 'doralbaralt']
+  stockDoralBaralt: ['stockdoralbaralt', 'stocklocaldoralbaralt', 'doralbaralt'],
+  imagen: ['imagen', 'imagenurl', 'foto', 'fotourl', 'image', 'img']
 };
 
 const MOVEMENT_ALIASES = {
@@ -433,7 +435,8 @@ function getInventoryLayout_() {
       'Stock_Actual',
       'Stock_Minimo',
       'Stock_SanMartin',
-      'Stock_DoralBaralt'
+      'Stock_DoralBaralt',
+      'Imagen'
     ]);
     sheet.setFrozenRows(1);
   }
@@ -454,9 +457,20 @@ function getInventoryLayout_() {
 
   layout.lastCol = Math.max(layout.lastCol, maxColumn_(layout.cols));
   ensureInventoryLocationColumns_(layout);
+  ensureInventoryImageColumn_(layout);
   layout.lastCol = Math.max(layout.lastCol, sheet.getLastColumn(), maxColumn_(layout.cols));
   layout.lastProductRow = findLastProductRow_(layout);
   return layout;
+}
+
+function ensureInventoryImageColumn_(layout) {
+  if (layout.cols.imagen) return;
+
+  const sheet = layout.sheet;
+  const nextCol = Math.max(sheet.getLastColumn(), maxColumn_(layout.cols), 1) + 1;
+  sheet.getRange(layout.headerRow, nextCol).setValue('Imagen');
+  layout.cols.imagen = nextCol;
+  layout.lastCol = Math.max(layout.lastCol, nextCol);
 }
 
 function ensureInventoryLocationColumns_(layout) {
@@ -629,7 +643,10 @@ function getInventoryProducts_() {
       stockDoralBaralt: stockDoralBaralt,
       stockMinimo: cols.stockMinimo
         ? Math.max(0, Math.round(toNumber_(row[cols.stockMinimo - 1], 0)))
-        : 0
+        : 0,
+      imagen: cols.imagen
+        ? sanitizeImageUrl_(row[cols.imagen - 1])
+        : ''
     });
   }
 
@@ -686,8 +703,17 @@ function readProductRow_(layout, rowIndex) {
     stockDoralBaralt: stockDoralBaralt,
     stockMinimo: cols.stockMinimo
       ? Math.max(0, Math.round(toNumber_(row[cols.stockMinimo - 1], 0)))
-      : 0
+      : 0,
+    imagen: cols.imagen ? sanitizeImageUrl_(row[cols.imagen - 1]) : ''
   };
+}
+
+function sanitizeImageUrl_(value) {
+  if (value === null || value === undefined) return '';
+  const url = String(value).trim();
+  if (!url || url.length > 2000) return '';
+  if (/^\s*javascript:/i.test(url)) return '';
+  return url;
 }
 
 function sanitizeProduct_(data, skuFallback) {
@@ -721,7 +747,8 @@ function sanitizeProduct_(data, skuFallback) {
     stock: stockSanMartin + stockDoralBaralt,
     stockSanMartin: stockSanMartin,
     stockDoralBaralt: stockDoralBaralt,
-    stockMinimo: Math.max(0, Math.round(toNumber_(raw.stockMinimo, 0)))
+    stockMinimo: Math.max(0, Math.round(toNumber_(raw.stockMinimo, 0))),
+    imagen: sanitizeImageUrl_(raw.imagen)
   };
 }
 
@@ -738,7 +765,8 @@ function writeProductCells_(layout, rowIndex, producto) {
     ['stock', producto.stock],
     ['stockMinimo', producto.stockMinimo],
     ['stockSanMartin', producto.stockSanMartin],
-    ['stockDoralBaralt', producto.stockDoralBaralt]
+    ['stockDoralBaralt', producto.stockDoralBaralt],
+    ['imagen', producto.imagen || '']
   ];
 
   for (let i = 0; i < cells.length; i++) {
@@ -1187,7 +1215,8 @@ function handleGuardarProducto_(payload) {
       sku: producto.sku,
       stock: producto.stock,
       stockSanMartin: producto.stockSanMartin,
-      stockDoralBaralt: producto.stockDoralBaralt
+      stockDoralBaralt: producto.stockDoralBaralt,
+      imagen: producto.imagen || ''
     });
   }
 
@@ -1238,7 +1267,8 @@ function handleGuardarProducto_(payload) {
     sku: producto.sku,
     stock: producto.stock,
     stockSanMartin: producto.stockSanMartin,
-    stockDoralBaralt: producto.stockDoralBaralt
+    stockDoralBaralt: producto.stockDoralBaralt,
+    imagen: producto.imagen || ''
   });
 }
 

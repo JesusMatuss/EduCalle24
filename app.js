@@ -22,7 +22,19 @@ const STORAGE = {
   config: 'eduardo_inventario_config_v1',
   origen: 'eduardo_inventario_origen_v1',
   servicios: 'eduardo_inventario_servicios_v1',
+  github: 'eduardo_inventario_github_v1',
 };
+
+const GITHUB_DEFAULT = {
+  repo: 'JesusMatuss/EduCalle24',
+  branch: 'main',
+  token: '',
+};
+
+const IMAGEN_MAX_LADO = 900;
+const IMAGEN_CALIDAD_WEBP = 0.82;
+const IMAGEN_MAX_BYTES_ORIGINAL = 15 * 1024 * 1024;
+const CARPETA_IMAGENES = 'images';
 
 const CONFIG_DEFAULT = {
   negocio: 'Eduardo Store',
@@ -273,6 +285,7 @@ const state = {
   },
   modo: 'demo', // demo | api | offline
   origenDatos: 'demo',
+  apiVersion: 0,
   errorApi: '',
   vista: 'panel',
   local: 'todos',
@@ -298,6 +311,8 @@ const state = {
   servBusqueda: '',
   servPagina: 1,
   procesando: false,
+  githubConfig: { ...GITHUB_DEFAULT },
+  imagenPendiente: null,
 };
 
 let focoAnterior = null;
@@ -362,6 +377,14 @@ function fmtBs(valor) {
 
 function fmtNum(valor) {
   return (Number(valor) || 0).toLocaleString('es-VE');
+}
+
+function fmtPeso(bytes) {
+  const n = Number(bytes);
+  if (!Number.isFinite(n) || n < 0) return '—';
+  if (n < 1024) return `${Math.round(n)} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10240 ? 1 : 0).replace('.', ',')} KB`;
+  return `${(n / (1024 * 1024)).toFixed(2).replace('.', ',')} MB`;
 }
 
 function fmtPorcentaje(valor) {
@@ -506,6 +529,18 @@ function badgeStock(producto, local = state.local) {
     </span>`;
 }
 
+function imagenProducto(producto) {
+  return imagenProductoSegura(producto?.imagen);
+}
+
+function miniaturaProducto(producto, clases = 'h-10 w-10', iconoClases = 'h-4 w-4', redondeo = 'rounded-lg') {
+  const url = imagenProducto(producto);
+  return `<span class="relative grid ${clases} shrink-0 place-items-center overflow-hidden ${redondeo} bg-slate-800/70 text-slate-400 ring-1 ring-inset ring-slate-700/60">
+      ${url ? `<img src="${esc(url)}" alt="" loading="lazy" decoding="async" class="absolute inset-0 h-full w-full object-cover" onerror="this.remove()" />` : ''}
+      ${icono(iconoCategoria(producto?.categoria), iconoClases)}
+    </span>`;
+}
+
 function icono(nombre, clases = 'h-4 w-4') {
   return `<i data-lucide="${nombre}" class="${clases}" aria-hidden="true"></i>`;
 }
@@ -560,7 +595,15 @@ function normalizarProducto(p) {
     stockSanMartin,
     stockDoralBaralt,
     stockMinimo: Math.max(0, Math.floor(numero(p?.stockMinimo))),
+    imagen: imagenProductoSegura(p?.imagen),
   };
+}
+
+function imagenProductoSegura(valor) {
+  const url = String(valor ?? '').trim();
+  if (!url || url.length > 2000) return '';
+  if (/^\s*javascript:/i.test(url)) return '';
+  return url;
 }
 
 function normalizarProductosApi(lista) {
@@ -782,7 +825,58 @@ function sincronizarLocalDesdeConfig() {
   if (state.local !== LOCAL_TODOS) state.venta.local = state.local;
 }
 
+function parseRepoGitHub(valor) {
+  const limpio = String(valor ?? '')
+    .trim()
+    .replace(/^https?:\/\/(www\.)?github\.com\//i, '')
+    .replace(/\.git$/i, '')
+    .replace(/^\/+|\/+$/g, '');
+  const match = limpio.match(/^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)(?:\/.*)?$/);
+  if (!match) return null;
+  return { owner: match[1], repo: match[2] };
+}
+
+function cargarGithubConfig() {
+  const guardada = leerStorage(STORAGE.github);
+  const base = { ...GITHUB_DEFAULT, ...(guardada && typeof guardada === 'object' ? guardada : {}) };
+  const repo = parseRepoGitHub(base.repo);
+  state.githubConfig = {
+    repo: repo ? `${repo.owner}/${repo.repo}` : GITHUB_DEFAULT.repo,
+    branch: String(base.branch || GITHUB_DEFAULT.branch).trim().slice(0, 80) || GITHUB_DEFAULT.branch,
+    token: String(base.token || '').trim(),
+  };
+}
+
+function guardarGithubConfig(form) {
+  const fd = new FormData(form);
+  const repo = parseRepoGitHub(fd.get('repo'));
+  if (!repo) {
+    mostrarErrorFormulario('#github-form-error', 'Escribe el repositorio como usuario/repositorio (ej. JesusMatuss/EduCalle24).');
+    return;
+  }
+  const rama = String(fd.get('branch') || '').trim().slice(0, 80) || 'main';
+  if (/\s/.test(rama)) {
+    mostrarErrorFormulario('#github-form-error', 'La rama no puede contener espacios.');
+    return;
+  }
+  const tokenNuevo = String(fd.get('token') || '').trim();
+  const tokenFinal = tokenNuevo || state.githubConfig.token;
+  if (!tokenFinal) {
+    mostrarErrorFormulario('#github-form-error', 'Pega un token de GitHub con permiso de escritura en Contents.');
+    return;
+  }
+  state.githubConfig = {
+    repo: `${repo.owner}/${repo.repo}`,
+    branch: rama,
+    token: tokenFinal,
+  };
+  escribirStorage(STORAGE.github, state.githubConfig);
+  render();
+  toast('Conexión con GitHub guardada', 'ok', `Imágenes en ${CARPETA_IMAGENES}/ de ${repo.owner}/${repo.repo}`);
+}
+
 async function cargarDatos() {
+  cargarGithubConfig();
   if (!API_URL) {
     const productosGuardados = leerStorage(STORAGE.productos);
     const movimientosGuardados = leerStorage(STORAGE.movimientos);
@@ -819,6 +913,7 @@ async function cargarDatos() {
     if (!Array.isArray(respuestaProductos?.productos)) {
       throw new Error('La API no devolvió la lista de productos.');
     }
+    state.apiVersion = Number(respuestaProductos.version) || 0;
 
     const { productos, invalidos } = normalizarProductosApi(respuestaProductos.productos);
     if (respuestaProductos.productos.length > 0 && productos.length === 0) {
@@ -1871,9 +1966,7 @@ function listaAlertasPanel(alertas) {
       const meta = estadoStock(p);
       const stock = stockProducto(p);
       return `<div class="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-slate-800/20 sm:px-5">
-        <span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-slate-800/70 text-slate-400 ring-1 ring-inset ring-slate-700/60">
-          ${icono(iconoCategoria(p.categoria), 'h-4 w-4')}
-        </span>
+        ${miniaturaProducto(p, 'h-9 w-9', 'h-4 w-4')}
         <div class="min-w-0 flex-1">
           <p class="truncate text-xs font-semibold text-slate-100 sm:text-sm">${esc(p.nombre)}</p>
           <p class="mt-0.5 truncate text-[11px] text-slate-500">${esc(p.sku)} · mínimo ${p.stockMinimo}</p>
@@ -2096,9 +2189,7 @@ function filaInventario(p) {
   return `<tr class="group transition-colors hover:bg-slate-800/25">
     <td class="px-2 py-2.5">
       <div class="flex items-center gap-2.5">
-        <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-slate-800/70 text-slate-400 ring-1 ring-inset ring-slate-700/60">
-          ${icono(iconoCategoria(p.categoria), 'h-3.5 w-3.5')}
-        </span>
+        ${miniaturaProducto(p, 'h-9 w-9', 'h-4 w-4')}
         <div class="min-w-0">
           <p class="max-w-[220px] truncate text-[13px] font-semibold text-slate-100 xl:max-w-[300px] xl:text-sm" title="${esc(p.nombre)}">${esc(p.nombre)}</p>
           <p class="mt-0.5 truncate text-[11px] text-slate-500">
@@ -2149,9 +2240,7 @@ function tarjetaInventarioMovil(p) {
   const stock = stockProducto(p);
   return `<article class="rounded-xl border border-slate-800/80 bg-[#080c14]/35 p-3.5">
     <div class="flex items-start gap-3">
-      <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-800/70 text-slate-400 ring-1 ring-inset ring-slate-700/60">
-        ${icono(iconoCategoria(p.categoria), 'h-5 w-5')}
-      </span>
+      ${miniaturaProducto(p, 'h-11 w-11', 'h-5 w-5', 'rounded-xl')}
       <div class="min-w-0 flex-1">
         <div class="flex items-start justify-between gap-2">
           <p class="text-sm font-semibold leading-5 text-slate-100">${esc(p.nombre)}</p>
@@ -2304,9 +2393,7 @@ function tarjetaProductoVenta(p, cantidadEnCarrito) {
   const meta = estadoStock(p, local);
   return `<button type="button" data-action="agregar-carrito" data-sku="${esc(p.sku)}" class="card hover-lift group relative flex flex-col p-3 text-left ${sinStock ? 'cursor-not-allowed opacity-45' : ''}" ${sinStock ? 'disabled' : ''} aria-label="Agregar ${esc(p.nombre)} al carrito">
     <div class="flex items-start justify-between gap-2">
-      <span class="grid h-9 w-9 place-items-center rounded-lg bg-slate-800/70 text-slate-400 ring-1 ring-inset ring-slate-700/60 transition-colors group-hover:text-emerald-300">
-        ${icono(iconoCategoria(p.categoria), 'h-4 w-4')}
-      </span>
+      ${miniaturaProducto(p, 'h-14 w-14', 'h-6 w-6', 'rounded-xl')}
       <span class="badge ${sinStock ? 'bg-rose-500/10 text-rose-300 ring-1 ring-inset ring-rose-500/20' : 'bg-slate-800/80 text-slate-400'}">
         ${sinStock ? 'Agotado' : stock + ' disp.'}
       </span>
@@ -2330,6 +2417,7 @@ function cuerpoCarrito(totales) {
     <div class="max-h-[38vh] space-y-1 overflow-y-auto p-2.5 xl:max-h-[42vh]">
       ${totales.items.map(({ producto: p, cantidad }) => `<div class="rounded-xl px-2 py-2 transition-colors hover:bg-slate-800/30">
         <div class="flex items-start gap-2">
+          ${miniaturaProducto(p, 'h-9 w-9', 'h-4 w-4')}
           <div class="min-w-0 flex-1">
             <p class="truncate text-xs font-semibold text-slate-100">${esc(p.nombre)}</p>
             <p class="mt-0.5 text-[10px] text-slate-500">${fmtUsd(p.precioUsd)} c/u · ${stockProducto(p, localVenta())} disponibles en ${esc(nombreLocalCorto(localVenta()))}</p>
@@ -2898,6 +2986,8 @@ function vistaAjustes() {
   const config = state.datos.config;
   const esDemo = state.modo === 'demo';
   const esApi = state.modo === 'api';
+  const gh = state.githubConfig || GITHUB_DEFAULT;
+  const ghListo = configGitHubLista();
   const estadoApi = state.modo === 'api'
     ? { etiqueta: 'Conectada', clase: 'bg-emerald-500/10 text-emerald-300 ring-emerald-500/20', iconoNombre: 'cloud' }
     : state.modo === 'offline'
@@ -2977,13 +3067,16 @@ function vistaAjustes() {
           </summary>
           <pre class="overflow-x-auto border-t border-slate-800 px-3 py-3 text-[10px] leading-relaxed text-slate-400">GET  ?action=productos
 GET  ?action=movimientos
+GET  ?action=servicios
 
-POST { "action": "guardarProducto", "producto": { … }, "originalSku": "…", "movimiento": { … } }
+POST { "action": "guardarProducto", "producto": { … }, "originalSku": "…", "movimientos": [ … ] }
 POST { "action": "eliminarProducto", "sku": "…" }
-POST { "action": "reabastecer", "sku": "…", "cantidad": 5, "costoUsd": 4.50, "movimiento": { … } }
+POST { "action": "reabastecer", "sku": "…", "cantidad": 5, "costoUsd": 4.50, "local": "SanMartin", "movimiento": { … } }
 POST { "action": "registrarVenta", "venta": { … } }
+POST { "action": "guardarServicio", "servicio": { … } }
+POST { "action": "eliminarServicio", "id": "SRV-0001" }
 
-Respuesta: { "ok": true, "productos": [ … ] }</pre>
+Respuesta: { "ok": true, "version": 4, "productos": [ … ] }</pre>
         </details>
 
         <div class="mt-4 flex flex-wrap gap-2">
@@ -2991,6 +3084,61 @@ Respuesta: { "ok": true, "productos": [ … ] }</pre>
             ${icono('refresh-cw', 'h-3.5 w-3.5')} Recargar datos
           </button>
           ${esApi ? `<a href="${esc(API_URL)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">${icono('external-link', 'h-3.5 w-3.5')} Abrir API</a>` : ''}
+        </div>
+      </div>
+    </div>
+
+    <div class="card p-5">
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div class="flex items-start gap-3">
+          <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-500/10 text-emerald-400 ring-1 ring-inset ring-emerald-500/20">
+            ${icono('image', 'h-5 w-5')}
+          </span>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 class="font-display text-sm font-bold text-white sm:text-base">Imágenes de productos · GitHub</h3>
+              <span class="badge ring-1 ring-inset ${ghListo ? 'bg-emerald-500/10 text-emerald-300 ring-emerald-500/20' : 'bg-amber-500/10 text-amber-300 ring-amber-500/20'}">
+                ${icono(ghListo ? 'circle-check' : 'alert-triangle', 'h-3 w-3')} ${ghListo ? 'Listo para subir' : 'Falta token'}
+              </span>
+            </div>
+            <p class="mt-0.5 text-xs text-slate-500">Las fotos se convierten a <span class="font-medium text-emerald-300">.webp</span> en tu navegador y se suben a la carpeta <span class="font-mono text-slate-300">${CARPETA_IMAGENES}/</span> del repositorio.</p>
+          </div>
+        </div>
+      </div>
+
+      <form data-form="github" class="mt-4 grid gap-4 lg:grid-cols-12 lg:items-end">
+        <label class="block lg:col-span-4">
+          <span class="mb-1.5 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Repositorio</span>
+          <input type="text" name="repo" class="field font-mono text-xs" value="${esc(gh.repo)}" placeholder="JesusMatuss/EduCalle24" required autocomplete="off" spellcheck="false" />
+        </label>
+        <label class="block lg:col-span-2">
+          <span class="mb-1.5 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Rama</span>
+          <input type="text" name="branch" class="field font-mono text-xs" value="${esc(gh.branch)}" placeholder="main" required autocomplete="off" spellcheck="false" />
+        </label>
+        <label class="block lg:col-span-4">
+          <span class="mb-1.5 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Token de GitHub ${gh.token ? '· configurado' : ''}</span>
+          <input type="password" name="token" class="field font-mono text-xs" value="" placeholder="${gh.token ? 'Dejar vacío para conservar el actual' : 'github_pat_…'}" autocomplete="new-password" spellcheck="false" />
+        </label>
+        <div class="lg:col-span-2">
+          <button type="submit" class="btn btn-primary w-full">${icono('save', 'h-4 w-4')} Guardar</button>
+        </div>
+      </form>
+      <p data-form-error id="github-form-error" class="mt-3 hidden rounded-lg border border-rose-500/25 bg-rose-500/[0.07] px-3 py-2 text-xs text-rose-200" role="alert"></p>
+
+      <div class="mt-4 grid gap-3 rounded-xl border border-slate-800 bg-slate-950/40 p-3 text-[11px] leading-relaxed text-slate-400 sm:grid-cols-2">
+        <div>
+          <p class="font-semibold text-slate-200">Cómo crear el token (una sola vez)</p>
+          <ol class="mt-1 list-decimal space-y-1 pl-4 text-slate-500">
+            <li>GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens.</li>
+            <li>Repository access: solo el repositorio <span class="font-mono text-slate-300">${esc(gh.repo)}</span>.</li>
+            <li>Repository permissions → <span class="text-slate-300">Contents: Read and write</span>.</li>
+            <li>Genera el token, cópialo y pégalo aquí.</li>
+          </ol>
+        </div>
+        <div>
+          <p class="font-semibold text-slate-200">Importante</p>
+          <p class="mt-1 text-slate-500">El token se guarda solo en este navegador y no se incluye en los respaldos. No lo compartas ni lo uses en equipos públicos. El repositorio debe ser público para que las imágenes se vean con su enlace directo. Las imágenes anteriores se eliminan de GitHub al reemplazarlas o quitar el producto.</p>
+          ${gh.token ? `<button type="button" data-action="borrar-token-github" class="mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold text-rose-300 hover:text-rose-200">${icono('trash-2', 'h-3.5 w-3.5')} Quitar token guardado</button>` : ''}
         </div>
       </div>
     </div>
@@ -3156,6 +3304,7 @@ function abrirModal(contenido, { ancho = 'max-w-lg', etiqueta = 'Diálogo' } = {
 function cerrarModal() {
   const root = $('#modal-root');
   if (!root || !root.innerHTML.trim()) return;
+  limpiarImagenPendiente();
   root.innerHTML = '';
   const sidebarAbierto = !$('#sidebar-overlay')?.classList.contains('hidden');
   if (!sidebarAbierto) document.body.classList.remove('overflow-hidden');
@@ -3542,6 +3691,304 @@ function actualizarPreviewMargen() {
   preview.innerHTML = `Margen: <strong class="tabular-nums">${fmtPorcentaje(margen)}</strong> · Ganancia por unidad: <strong class="tabular-nums">${fmtUsd(ganancia)}</strong>${margen < 0 ? ' · El precio está por debajo del costo' : ''}`;
 }
 
+/* -------------------------------------------------------------------------
+   17A. IMÁGENES DE PRODUCTOS (WEBP EN GITHUB / IMAGES)
+   ------------------------------------------------------------------------- */
+function configGitHubLista() {
+  return Boolean(state.githubConfig?.token && parseRepoGitHub(state.githubConfig?.repo));
+}
+
+function nombreArchivoImagenWebp(sku) {
+  const base = normalizar(sku || 'producto')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'producto';
+  return `${base}-${Date.now().toString(36)}.webp`;
+}
+
+function limpiarImagenPendiente() {
+  if (state.imagenPendiente?.previewUrl) {
+    try { URL.revokeObjectURL(state.imagenPendiente.previewUrl); } catch { /* sin blob */ }
+  }
+  state.imagenPendiente = null;
+}
+
+function blobABase64(blob) {
+  return new Promise((resolve, reject) => {
+    const lector = new FileReader();
+    lector.onload = () => {
+      const resultado = String(lector.result || '');
+      resolve(resultado.includes(',') ? resultado.split(',').pop() : resultado);
+    };
+    lector.onerror = () => reject(new Error('No se pudo preparar la imagen para subirla.'));
+    lector.readAsDataURL(blob);
+  });
+}
+
+async function convertirImagenAWebp(archivo, sku) {
+  if (!archivo) throw new Error('Selecciona una imagen.');
+  if (!String(archivo.type || '').startsWith('image/')) {
+    throw new Error('El archivo seleccionado no es una imagen válida.');
+  }
+  if (archivo.size > IMAGEN_MAX_BYTES_ORIGINAL) {
+    throw new Error(`La imagen pesa ${fmtPeso(archivo.size)}. Usa una imagen menor de 15 MB.`);
+  }
+
+  const url = URL.createObjectURL(archivo);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const elemento = new Image();
+      elemento.onload = () => resolve(elemento);
+      elemento.onerror = () => reject(new Error('No se pudo leer la imagen. Prueba con JPG, PNG o WebP.'));
+      elemento.src = url;
+    });
+
+    const anchoOriginal = img.naturalWidth || img.width;
+    const altoOriginal = img.naturalHeight || img.height;
+    if (!anchoOriginal || !altoOriginal) throw new Error('La imagen no tiene dimensiones válidas.');
+
+    const escala = Math.min(1, IMAGEN_MAX_LADO / Math.max(anchoOriginal, altoOriginal));
+    const ancho = Math.max(1, Math.round(anchoOriginal * escala));
+    const alto = Math.max(1, Math.round(altoOriginal * escala));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = ancho;
+    canvas.height = alto;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Tu navegador no pudo procesar la imagen.');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, ancho, alto);
+
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', IMAGEN_CALIDAD_WEBP));
+    if (!blob) throw new Error('No se pudo convertir la imagen a WebP.');
+    if (blob.type && blob.type !== 'image/webp') {
+      throw new Error('Tu navegador no soporta la conversión a WebP. Usa Chrome, Edge o Firefox actualizado.');
+    }
+
+    return {
+      blob,
+      bytes: blob.size,
+      originalBytes: archivo.size,
+      ancho,
+      alto,
+      nombre: nombreArchivoImagenWebp(sku),
+    };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function cabecerasGitHub(extra = {}) {
+  return {
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+    ...(state.githubConfig?.token ? { Authorization: `Bearer ${state.githubConfig.token}` } : {}),
+    ...extra,
+  };
+}
+
+function urlContenidoGitHub(owner, repo, ruta) {
+  const rutaCodificada = String(ruta).split('/').map(encodeURIComponent).join('/');
+  return `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${rutaCodificada}`;
+}
+
+async function peticionGitHub(url, opciones = {}, limiteMs = 30000) {
+  const controlador = new AbortController();
+  const temporizador = window.setTimeout(() => controlador.abort(), limiteMs);
+  try {
+    const respuesta = await fetch(url, { ...opciones, signal: controlador.signal });
+    let datos = null;
+    try { datos = await respuesta.json(); } catch { /* respuesta vacía */ }
+
+    if (!respuesta.ok) {
+      const mensaje = String(datos?.message || '');
+      if (respuesta.status === 401) throw new Error('El token de GitHub no es válido o expiró.');
+      if (respuesta.status === 403) {
+        throw new Error('GitHub rechazó la operación. Revisa que el token tenga permiso Contents: Read and write.');
+      }
+      if (respuesta.status === 404) {
+        throw new Error('No se encontró el repositorio o la rama. Verifica usuario/repositorio y rama en Ajustes.');
+      }
+      if (respuesta.status === 409 || respuesta.status === 422) {
+        throw new Error('GitHub reportó un conflicto al guardar la imagen. Intenta de nuevo.');
+      }
+      throw new Error(mensaje || `GitHub respondió con error ${respuesta.status}.`);
+    }
+    return datos;
+  } catch (error) {
+    if (error?.name === 'AbortError') throw new Error('GitHub tardó demasiado en responder. Intenta de nuevo.');
+    if (error?.name === 'TypeError') throw new Error('No se pudo conectar con GitHub. Revisa tu conexión a internet.');
+    throw error;
+  } finally {
+    window.clearTimeout(temporizador);
+  }
+}
+
+function rutaImagenEnRepo(urlImagen) {
+  const texto = String(urlImagen || '').trim();
+  if (!texto) return '';
+  if (texto.startsWith(`${CARPETA_IMAGENES}/`)) return texto;
+
+  const repo = parseRepoGitHub(state.githubConfig?.repo);
+  if (!repo) return '';
+  try {
+    const url = new URL(texto);
+    if (url.hostname !== 'raw.githubusercontent.com') return '';
+    const prefijo = `/${repo.owner}/${repo.repo}/${state.githubConfig.branch}/`;
+    if (!url.pathname.startsWith(prefijo)) return '';
+    const ruta = decodeURIComponent(url.pathname.slice(prefijo.length));
+    return ruta.startsWith(`${CARPETA_IMAGENES}/`) ? ruta : '';
+  } catch {
+    return '';
+  }
+}
+
+async function subirImagenGitHub(blob, nombreArchivo) {
+  const cfg = state.githubConfig;
+  const repo = parseRepoGitHub(cfg?.repo);
+  if (!repo || !cfg.token) {
+    throw new Error('Configura el repositorio y el token de GitHub en Ajustes → Imágenes de productos antes de subir imágenes.');
+  }
+
+  const ruta = `${CARPETA_IMAGENES}/${nombreArchivo}`;
+  const contenido = await blobABase64(blob);
+  const datos = await peticionGitHub(urlContenidoGitHub(repo.owner, repo.repo, ruta), {
+    method: 'PUT',
+    headers: cabecerasGitHub({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({
+      message: `Agregar imagen ${nombreArchivo}`,
+      content: contenido,
+      branch: cfg.branch,
+    }),
+  });
+
+  const url = datos?.content?.download_url ||
+    `https://raw.githubusercontent.com/${repo.owner}/${repo.repo}/${cfg.branch}/${ruta}`;
+  return { url, ruta, sha: datos?.content?.sha || '' };
+}
+
+async function eliminarImagenGitHub(urlImagen) {
+  const cfg = state.githubConfig;
+  const repo = parseRepoGitHub(cfg?.repo);
+  if (!repo || !cfg.token) return false;
+  const ruta = rutaImagenEnRepo(urlImagen);
+  if (!ruta) return false;
+
+  try {
+    const contenido = await peticionGitHub(
+      `${urlContenidoGitHub(repo.owner, repo.repo, ruta)}?ref=${encodeURIComponent(cfg.branch)}`,
+      { method: 'GET', headers: cabecerasGitHub() }
+    );
+    const sha = contenido?.sha;
+    if (!sha) return false;
+    await peticionGitHub(urlContenidoGitHub(repo.owner, repo.repo, ruta), {
+      method: 'DELETE',
+      headers: cabecerasGitHub({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({
+        message: `Eliminar imagen obsoleta ${ruta}`,
+        sha,
+        branch: cfg.branch,
+      }),
+    });
+    return true;
+  } catch (error) {
+    console.warn('No se pudo eliminar la imagen anterior de GitHub:', error);
+    return false;
+  }
+}
+
+function actualizarVistaPreviaImagenProducto() {
+  const preview = $('#prod-imagen-preview');
+  if (!preview) return;
+  const estado = state.imagenPendiente || { actual: '', pendiente: null, quitar: false, previewUrl: '' };
+  const src = estado.pendiente
+    ? estado.previewUrl
+    : (estado.quitar ? '' : imagenProductoSegura(estado.actual));
+
+  preview.innerHTML = `<span class="relative grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-xl bg-slate-900 text-slate-500 ring-1 ring-inset ring-slate-700/70">
+    ${src ? `<img src="${esc(src)}" alt="Vista previa del producto" class="h-full w-full object-cover" />` : icono('image', 'h-7 w-7')}
+  </span>`;
+
+  const info = $('#prod-imagen-info');
+  if (info) {
+    if (estado.pendiente) {
+      const p = estado.pendiente;
+      const ahorro = p.originalBytes > 0
+        ? Math.max(0, Math.round((1 - p.bytes / p.originalBytes) * 100))
+        : 0;
+      info.innerHTML = `<span class="font-medium text-emerald-300">${esc(p.nombre)}</span> · ${fmtPeso(p.bytes)} WebP (${p.ancho}×${p.alto} px) · original ${fmtPeso(p.originalBytes)}${ahorro > 0 ? ` (−${ahorro}%)` : ''}${!configGitHubLista() ? ' · <span class="text-amber-300">Configura el token de GitHub en Ajustes para subirla.</span>' : ''}`;
+    } else if (estado.actual && !estado.quitar) {
+      const ruta = rutaImagenEnRepo(estado.actual);
+      info.innerHTML = `Imagen actual${ruta ? ` en <span class="font-mono text-slate-300">${esc(ruta)}</span>` : ''}. Si la reemplazas, la anterior se elimina de GitHub.${!configGitHubLista() ? ' <span class="text-amber-300">Configura el token de GitHub en Ajustes para cambiarla.</span>' : ''}`;
+    } else if (estado.quitar && estado.actual) {
+      info.textContent = 'La imagen actual se quitará de GitHub al guardar el producto.';
+    } else {
+      info.innerHTML = `JPG, PNG o WebP. Se convierte a <span class="font-medium text-emerald-300">.webp</span> (máx. ${IMAGEN_MAX_LADO} px) y se guarda en <span class="font-mono text-slate-300">${CARPETA_IMAGENES}/</span>.${!configGitHubLista() ? ' <span class="text-amber-300">Configura el token de GitHub en Ajustes para poder subir imágenes.</span>' : ''}`;
+    }
+  }
+
+  const quitar = $('#prod-imagen-quitar');
+  if (quitar) quitar.classList.toggle('hidden', !(src || (estado.actual && !estado.quitar)));
+  const textoBoton = $('#prod-imagen-btn-text');
+  if (textoBoton) textoBoton.textContent = src ? 'Cambiar imagen' : 'Subir imagen';
+  refrescarIconos();
+}
+
+async function seleccionarImagenProducto(archivo) {
+  if (!archivo) return;
+  const info = $('#prod-imagen-info');
+  const formError = $('#form-error');
+  if (formError) formError.classList.add('hidden');
+  if (info) info.textContent = 'Convirtiendo imagen a WebP…';
+
+  try {
+    const sku = String($('#prod-sku')?.value || 'producto');
+    const convertida = await convertirImagenAWebp(archivo, sku);
+    if (!document.querySelector('form[data-form="producto"]')) return;
+    if (!state.imagenPendiente) {
+      state.imagenPendiente = { actual: '', pendiente: null, quitar: false, previewUrl: '' };
+    }
+    if (state.imagenPendiente.previewUrl) {
+      try { URL.revokeObjectURL(state.imagenPendiente.previewUrl); } catch { /* sin blob */ }
+    }
+    state.imagenPendiente.pendiente = convertida;
+    state.imagenPendiente.previewUrl = URL.createObjectURL(convertida.blob);
+    state.imagenPendiente.quitar = false;
+    actualizarVistaPreviaImagenProducto();
+  } catch (error) {
+    console.error('Error al convertir la imagen:', error);
+    mostrarErrorFormulario('#form-error', error.message);
+    if (document.querySelector('form[data-form="producto"]')) actualizarVistaPreviaImagenProducto();
+  }
+}
+
+function quitarImagenProducto() {
+  if (!state.imagenPendiente) return;
+  if (state.imagenPendiente.previewUrl) {
+    try { URL.revokeObjectURL(state.imagenPendiente.previewUrl); } catch { /* sin blob */ }
+    state.imagenPendiente.previewUrl = '';
+  }
+  state.imagenPendiente.pendiente = null;
+  state.imagenPendiente.quitar = Boolean(state.imagenPendiente.actual);
+  actualizarVistaPreviaImagenProducto();
+}
+
+async function prepararImagenParaGuardar(sku, imagenActual) {
+  const estado = state.imagenPendiente;
+  if (estado?.pendiente) {
+    const subida = await subirImagenGitHub(estado.pendiente.blob, estado.pendiente.nombre);
+    return {
+      imagen: subida.url,
+      eliminarAnterior: imagenActual && imagenActual !== subida.url ? imagenActual : '',
+      subidaUrl: subida.url,
+    };
+  }
+  if (estado?.quitar) {
+    return { imagen: '', eliminarAnterior: imagenActual || '', subidaUrl: '' };
+  }
+  return { imagen: imagenProductoSegura(imagenActual), eliminarAnterior: '', subidaUrl: '' };
+}
+
 function modalProducto(sku = null) {
   const producto = sku ? buscarProducto(sku) : null;
   const esEdicion = Boolean(producto);
@@ -3556,6 +4003,15 @@ function modalProducto(sku = null) {
     stockSanMartin: 0,
     stockDoralBaralt: 0,
     stockMinimo: 5,
+    imagen: '',
+  };
+
+  limpiarImagenPendiente();
+  state.imagenPendiente = {
+    actual: imagenProductoSegura(datos.imagen),
+    pendiente: null,
+    quitar: false,
+    previewUrl: '',
   };
 
   abrirModal(`
@@ -3573,6 +4029,23 @@ function modalProducto(sku = null) {
     </div>
 
     <form data-form="producto" data-sku-original="${esc(producto?.sku || '')}" class="mt-5">
+      <div class="mb-4 flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-950/40 p-3 sm:flex-row sm:items-center">
+        <div id="prod-imagen-preview"></div>
+        <div class="min-w-0 flex-1">
+          <p class="text-xs font-semibold text-slate-200">Imagen del producto</p>
+          <p id="prod-imagen-info" class="mt-1 text-[11px] leading-relaxed text-slate-500"></p>
+          <div class="mt-2.5 flex flex-wrap items-center gap-2">
+            <button type="button" data-action="seleccionar-imagen" class="btn btn-secondary btn-sm">
+              ${icono('upload', 'h-3.5 w-3.5')} <span id="prod-imagen-btn-text">Subir imagen</span>
+            </button>
+            <button type="button" data-action="quitar-imagen" id="prod-imagen-quitar" class="btn btn-ghost btn-sm hidden text-rose-300 hover:bg-rose-500/10 hover:text-rose-200">
+              ${icono('trash-2', 'h-3.5 w-3.5')} Quitar
+            </button>
+          </div>
+        </div>
+        <input type="file" id="prod-imagen-file" data-input="prod-imagen" accept="image/*" class="hidden" />
+      </div>
+
       <div class="grid gap-4 sm:grid-cols-2">
         <label class="block">
           <span class="mb-1.5 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">SKU *</span>
@@ -3651,6 +4124,7 @@ function modalProducto(sku = null) {
 
   actualizarPreviewMargen();
   actualizarPreviewStockTotal();
+  actualizarVistaPreviaImagenProducto();
 }
 
 function actualizarPreviewStockTotal() {
@@ -3755,6 +4229,7 @@ async function guardarProducto(producto, originalSku = '') {
 
 async function guardarDesdeFormulario(form) {
   const originalSku = form.dataset.skuOriginal || '';
+  const existente = originalSku ? buscarProducto(originalSku) : null;
   const fd = new FormData(form);
   const producto = normalizarProducto({
     sku: fd.get('sku'),
@@ -3766,6 +4241,7 @@ async function guardarDesdeFormulario(form) {
     stockSanMartin: fd.get('stockSanMartin'),
     stockDoralBaralt: fd.get('stockDoralBaralt'),
     stockMinimo: fd.get('stockMinimo'),
+    imagen: existente?.imagen || '',
   });
 
   const problemas = [];
@@ -3791,25 +4267,62 @@ async function guardarDesdeFormulario(form) {
     return;
   }
 
+  if (state.imagenPendiente?.pendiente && state.modo === 'api' && state.apiVersion > 0 && state.apiVersion < 4) {
+    mostrarErrorFormulario(
+      '#form-error',
+      'Tu backend todavía no guarda imágenes. Reemplaza Code.gs por la versión v4 y vuelve a implementar la Web App.'
+    );
+    return;
+  }
+
+  const subiendoImagen = Boolean(state.imagenPendiente?.pendiente);
   const boton = form.querySelector('button[type="submit"]');
   const htmlBoton = boton?.innerHTML;
   if (boton) {
     boton.disabled = true;
-    boton.innerHTML = `${icono('loader-circle', 'h-4 w-4 animate-spin')} Guardando…`;
+    boton.innerHTML = `${icono('loader-circle', 'h-4 w-4 animate-spin')} ${subiendoImagen ? 'Subiendo imagen…' : 'Guardando…'}`;
     refrescarIconos();
   }
 
+  let resultadoImagen;
+  try {
+    resultadoImagen = await prepararImagenParaGuardar(producto.sku, existente?.imagen || '');
+  } catch (error) {
+    console.error('Error al subir la imagen:', error);
+    mostrarErrorFormulario('#form-error', error.message);
+    toast('No se pudo subir la imagen', 'error', error.message);
+    if (boton) {
+      boton.disabled = false;
+      boton.innerHTML = htmlBoton;
+      refrescarIconos();
+    }
+    return;
+  }
+
+  producto.imagen = resultadoImagen.imagen;
   const exito = await guardarProducto(producto, originalSku);
 
   if (exito) {
+    if (resultadoImagen.eliminarAnterior) {
+      eliminarImagenGitHub(resultadoImagen.eliminarAnterior).then((eliminada) => {
+        if (eliminada) console.info('Imagen anterior eliminada de GitHub.');
+      });
+    }
     cerrarModal();
     render();
     toast(originalSku ? 'Producto actualizado' : 'Producto creado', 'ok',
       `${producto.nombre} · ${producto.sku}`);
-  } else if (boton) {
-    boton.disabled = false;
-    boton.innerHTML = htmlBoton;
-    refrescarIconos();
+  } else {
+    if (resultadoImagen.subidaUrl) {
+      eliminarImagenGitHub(resultadoImagen.subidaUrl).then((eliminada) => {
+        if (eliminada) console.info('Imagen recién subida eliminada tras el error al guardar.');
+      });
+    }
+    if (boton) {
+      boton.disabled = false;
+      boton.innerHTML = htmlBoton;
+      refrescarIconos();
+    }
   }
 }
 
@@ -3861,9 +4374,7 @@ function modalReabastecer(sku) {
     </div>
 
     <div class="mt-4 flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-950/50 p-3">
-      <span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-slate-800/70 text-slate-400 ring-1 ring-inset ring-slate-700/60">
-        ${icono(iconoCategoria(producto.categoria), 'h-5 w-5')}
-      </span>
+      ${miniaturaProducto(producto, 'h-11 w-11', 'h-5 w-5', 'rounded-xl')}
       <div class="min-w-0 flex-1">
         <p class="truncate text-sm font-semibold text-slate-100">${esc(producto.nombre)}</p>
         <p class="mt-0.5 text-[11px] text-slate-500">${esc(producto.sku)} · ${esc(producto.categoria)}${producto.modelo ? ' · ' + esc(producto.modelo) : ''}</p>
@@ -4030,6 +4541,11 @@ async function eliminarProducto(sku) {
   state.datos.productos = state.datos.productos.filter((p) => p.sku !== sku);
   state.carrito = state.carrito.filter((item) => item.sku !== sku);
   guardarDatos();
+  if (producto.imagen) {
+    eliminarImagenGitHub(producto.imagen).then((eliminada) => {
+      if (eliminada) console.info('Imagen del producto eliminada de GitHub.');
+    });
+  }
   render();
   toast('Producto eliminado', 'ok', `${producto.nombre} ya no está en el inventario.`);
 }
@@ -4334,7 +4850,7 @@ function exportarCSV() {
   const encabezados = [
     'SKU', 'Nombre', 'Categoría', 'Modelo', 'Costo USD', 'Precio USD',
     'Stock San Martín', 'Stock DoralBaralt', 'Stock total', 'Stock mínimo',
-    'Estado (total)', 'Valor a costo USD', 'Margen %',
+    'Estado (total)', 'Valor a costo USD', 'Margen %', 'Imagen',
   ];
   const filas = [...state.datos.productos]
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
@@ -4359,6 +4875,7 @@ function exportarCSV() {
         estadoStock(p, LOCAL_TODOS).etiqueta,
         (p.costoUsd * stockTotal).toFixed(2).replace('.', ','),
         String(margen).replace('.', ','),
+        p.imagen || '',
       ];
     });
   const contenido = '\uFEFF' + [encabezados, ...filas]
@@ -4811,6 +5328,27 @@ async function manejarClick(evento) {
       }
       break;
     }
+    case 'seleccionar-imagen':
+      $('#prod-imagen-file')?.click();
+      break;
+    case 'quitar-imagen':
+      quitarImagenProducto();
+      break;
+    case 'borrar-token-github': {
+      if (!state.githubConfig?.token) break;
+      const confirmado = await pedirConfirmacion({
+        titulo: 'Quitar token de GitHub',
+        mensaje: 'Se borrará el token guardado en este navegador. No podrás subir ni eliminar imágenes hasta que configures otro.',
+        confirmar: 'Quitar token',
+        peligro: true,
+      });
+      if (!confirmado) break;
+      state.githubConfig = { ...state.githubConfig, token: '' };
+      escribirStorage(STORAGE.github, state.githubConfig);
+      render();
+      toast('Token eliminado', 'ok', 'La conexión con GitHub quedó desactivada.');
+      break;
+    }
     case 'agregar-carrito': {
       if (!sku) break;
       const estabaEnVentas = state.vista === 'ventas';
@@ -4975,6 +5513,12 @@ async function manejarChange(evento) {
     case 'restock-local':
       actualizarPreviewRestock();
       break;
+    case 'prod-imagen': {
+      const archivo = objetivo.files?.[0];
+      objetivo.value = '';
+      if (archivo) await seleccionarImagenProducto(archivo);
+      break;
+    }
     default:
       break;
   }
@@ -4995,6 +5539,7 @@ async function manejarSubmit(evento) {
   else if (tipo === 'reabastecer') await reabastecerDesdeFormulario(form);
   else if (tipo === 'servicio') await guardarServicioDesdeFormulario(form);
   else if (tipo === 'config') guardarConfig(form);
+  else if (tipo === 'github') guardarGithubConfig(form);
 }
 
 function manejarTeclado(evento) {
