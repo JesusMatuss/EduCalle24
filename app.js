@@ -21,6 +21,7 @@ const STORAGE = {
   movimientos: 'eduardo_inventario_movimientos_v1',
   config: 'eduardo_inventario_config_v1',
   origen: 'eduardo_inventario_origen_v1',
+  servicios: 'eduardo_inventario_servicios_v1',
 };
 
 const CONFIG_DEFAULT = {
@@ -28,6 +29,47 @@ const CONFIG_DEFAULT = {
   telefono: '+58 412 000 0000',
   tasa: 0,
   porPagina: 10,
+  local: 'todos',
+  ventaLocal: 'SanMartin',
+};
+
+const LOCAL_TODOS = 'todos';
+
+const LOCALES = [
+  { id: 'SanMartin', nombre: 'Local San Martín', corto: 'San Martín', abrev: 'SM', stockKey: 'stockSanMartin' },
+  { id: 'DoralBaralt', nombre: 'Local DoralBaralt', corto: 'DoralBaralt', abrev: 'DB', stockKey: 'stockDoralBaralt' },
+];
+
+const SERVICIOS_OPCIONES = [
+  'Cambio de pantalla',
+  'Reparación puerto de carga',
+  'Vidrio Templado',
+  'Reparación de flex',
+  'Revisión',
+  'Otro servicio',
+];
+
+const ESTADOS_SERVICIO = ['Pendiente', 'Listo', 'Entregado'];
+
+const ESTADO_SERVICIO_META = {
+  Pendiente: {
+    badge: 'bg-amber-500/10 text-amber-300 ring-1 ring-inset ring-amber-500/20',
+    select: 'border-amber-500/25 bg-amber-500/10 text-amber-200',
+    dot: 'bg-amber-400',
+    texto: 'text-amber-300',
+  },
+  Listo: {
+    badge: 'bg-lime-500/10 text-lime-300 ring-1 ring-inset ring-lime-500/20',
+    select: 'border-lime-500/25 bg-lime-500/10 text-lime-200',
+    dot: 'bg-lime-400',
+    texto: 'text-lime-300',
+  },
+  Entregado: {
+    badge: 'bg-emerald-500/10 text-emerald-300 ring-1 ring-inset ring-emerald-500/20',
+    select: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-200',
+    dot: 'bg-emerald-400',
+    texto: 'text-emerald-300',
+  },
 };
 
 const CATEGORIAS_BASE = [
@@ -187,9 +229,37 @@ const VENTAS_DEMO = [
 ];
 
 const ENTRADAS_DEMO = [
-  { mins: 9000, sku: 'CAR-001', cantidad: 20, nota: 'Reposición de cargadores' },
-  { mins: 9300, sku: 'FOR-001', cantidad: 10, nota: 'Reposición de forros' },
+  { mins: 9000, sku: 'CAR-001', cantidad: 20, nota: 'Reposición de cargadores', local: 'SanMartin' },
+  { mins: 9300, sku: 'FOR-001', cantidad: 10, nota: 'Reposición de forros', local: 'DoralBaralt' },
 ];
+
+const SERVICIOS_DEMO = [
+  { mins: 35, local: 'SanMartin', cliente: 'Toño el amable', numeroCliente: '04142302881', telefonoEquipo: 'Tecno Spark 8C', servicio: 'Cambio de pantalla', detalleExtra: '', precioUsd: 35, estado: 'Pendiente', entregaMins: null },
+  { mins: 150, local: 'DoralBaralt', cliente: 'María Fernández', numeroCliente: '04241234567', telefonoEquipo: 'iPhone 11', servicio: 'Reparación puerto de carga', detalleExtra: '', precioUsd: 25, estado: 'Listo', entregaMins: null },
+  { mins: 1680, local: 'SanMartin', cliente: 'Carlos Rangel', numeroCliente: '04125550123', telefonoEquipo: 'Samsung Galaxy A54', servicio: 'Vidrio Templado', detalleExtra: '', precioUsd: 8, estado: 'Entregado', entregaMins: 1560 },
+  { mins: 2820, local: 'DoralBaralt', cliente: 'Ana Rodríguez', numeroCliente: '04149876543', telefonoEquipo: 'Redmi Note 12', servicio: 'Otro servicio', detalleExtra: 'Limpieza de placa y cambio de pasta térmica', precioUsd: 18, estado: 'Entregado', entregaMins: 2700 },
+  { mins: 5760, local: 'SanMartin', cliente: 'Luis Hernández', numeroCliente: '04161112233', telefonoEquipo: 'iPhone 12', servicio: 'Reparación de flex', detalleExtra: '', precioUsd: 30, estado: 'Entregado', entregaMins: 5640 },
+  { mins: 7260, local: 'DoralBaralt', cliente: 'Gabriela Díaz', numeroCliente: '04247778899', telefonoEquipo: 'Moto G54', servicio: 'Revisión', detalleExtra: '', precioUsd: 5, estado: 'Pendiente', entregaMins: null },
+];
+
+function crearServiciosDemo() {
+  const ahora = Date.now();
+  return SERVICIOS_DEMO.map((s, i) => ({
+    id: 'SRV-' + String(i + 1).padStart(4, '0'),
+    fecha: new Date(ahora - s.mins * 60000).toISOString(),
+    local: s.local,
+    cliente: s.cliente,
+    numeroCliente: s.numeroCliente,
+    telefonoEquipo: s.telefonoEquipo,
+    servicio: s.servicio,
+    detalleExtra: s.detalleExtra,
+    precioUsd: s.precioUsd,
+    estado: s.estado,
+    fechaEntrega: s.estado === 'Entregado' && s.entregaMins !== null
+      ? new Date(ahora - s.entregaMins * 60000).toISOString()
+      : '',
+  }));
+}
 
 /* -------------------------------------------------------------------------
    3. ESTADO
@@ -198,12 +268,14 @@ const state = {
   datos: {
     productos: [],
     movimientos: [],
+    servicios: [],
     config: { ...CONFIG_DEFAULT },
   },
   modo: 'demo', // demo | api | offline
   origenDatos: 'demo',
   errorApi: '',
   vista: 'panel',
+  local: 'todos',
   filtros: {
     busqueda: '',
     categoria: 'Todas',
@@ -217,10 +289,14 @@ const state = {
     descuento: 0,
     metodo: 'Efectivo USD',
     cliente: '',
+    local: 'SanMartin',
   },
   carrito: [],
   movFiltro: 'todos',
   movPagina: 1,
+  servFiltro: 'todos',
+  servBusqueda: '',
+  servPagina: 1,
   procesando: false,
 };
 
@@ -354,23 +430,77 @@ function iconoCategoria(categoria) {
   return ICONOS_CATEGORIA[claveCategoria(categoria)] || 'tag';
 }
 
-function estadoStock(producto) {
-  if (producto.stock <= 0) return ESTADOS_STOCK.agotado;
-  if (producto.stock <= producto.stockMinimo) return ESTADOS_STOCK.bajo;
+function localInfo(id) {
+  return LOCALES.find((local) => local.id === id) || null;
+}
+
+function nombreLocal(id, fallback = 'Todos los locales') {
+  const info = localInfo(id);
+  return info ? info.nombre : fallback;
+}
+
+function nombreLocalCorto(id, fallback = 'Sin local') {
+  const info = localInfo(id);
+  return info ? info.corto : fallback;
+}
+
+function normalizarLocalId(valor) {
+  const n = normalizar(valor).replace(/[^a-z0-9]/g, '');
+  if (!n) return '';
+  if (n === 'todos' || n === 'todas' || n === 'all') return LOCAL_TODOS;
+  if (n.includes('sanmartin') || n === 'sm') return 'SanMartin';
+  if (n.includes('doral') || n.includes('baralt') || n === 'db') return 'DoralBaralt';
+  return '';
+}
+
+function claveStockLocal(local) {
+  const info = localInfo(local);
+  return info ? info.stockKey : 'stockSanMartin';
+}
+
+function stockProducto(producto, local = state.local) {
+  const tieneLocales = producto && (producto.stockSanMartin !== undefined || producto.stockDoralBaralt !== undefined);
+  const stockSanMartin = tieneLocales
+    ? Math.max(0, Math.floor(numero(producto.stockSanMartin)))
+    : Math.max(0, Math.floor(numero(producto?.stock)));
+  const stockDoralBaralt = tieneLocales
+    ? Math.max(0, Math.floor(numero(producto.stockDoralBaralt)))
+    : 0;
+
+  if (!local || local === LOCAL_TODOS) return stockSanMartin + stockDoralBaralt;
+  return local === 'DoralBaralt' ? stockDoralBaralt : stockSanMartin;
+}
+
+function localVenta() {
+  if (state.local !== LOCAL_TODOS) return state.local;
+  const info = localInfo(state.venta.local);
+  return info ? info.id : 'SanMartin';
+}
+
+function coincideLocal(localMovimiento, filtro = state.local) {
+  if (filtro === LOCAL_TODOS || !filtro) return true;
+  return normalizarLocalId(localMovimiento) === filtro;
+}
+
+function estadoStock(producto, local = state.local) {
+  const stock = stockProducto(producto, local);
+  if (stock <= 0) return ESTADOS_STOCK.agotado;
+  if (stock <= producto.stockMinimo) return ESTADOS_STOCK.bajo;
   return ESTADOS_STOCK.optimo;
 }
 
-function fileteStock(producto) {
-  const meta = estadoStock(producto);
-  const referencia = Math.max(producto.stockMinimo * 3, producto.stock, 1);
-  const ancho = Math.min(100, Math.round((producto.stock / referencia) * 100));
+function fileteStock(producto, local = state.local) {
+  const meta = estadoStock(producto, local);
+  const stock = stockProducto(producto, local);
+  const referencia = Math.max(producto.stockMinimo * 3, stock, 1);
+  const ancho = Math.min(100, Math.round((stock / referencia) * 100));
   return `<div class="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
       <div class="h-full rounded-full ${meta.barra}" style="width:${ancho}%"></div>
     </div>`;
 }
 
-function badgeStock(producto) {
-  const meta = estadoStock(producto);
+function badgeStock(producto, local = state.local) {
+  const meta = estadoStock(producto, local);
   return `<span class="badge ${meta.badge}">
       <span class="h-1.5 w-1.5 rounded-full ${meta.dot}"></span>${meta.etiqueta}
     </span>`;
@@ -410,6 +540,15 @@ function escribirStorage(clave, valor) {
 }
 
 function normalizarProducto(p) {
+  const stockLegacy = Math.max(0, Math.floor(numero(p?.stock)));
+  const tieneLocales = p && (p.stockSanMartin !== undefined || p.stockDoralBaralt !== undefined);
+  const stockSanMartin = tieneLocales
+    ? Math.max(0, Math.floor(numero(p.stockSanMartin)))
+    : stockLegacy;
+  const stockDoralBaralt = tieneLocales
+    ? Math.max(0, Math.floor(numero(p.stockDoralBaralt)))
+    : 0;
+
   return {
     sku: String(p?.sku ?? '').trim().toUpperCase(),
     nombre: String(p?.nombre ?? 'Sin nombre').trim(),
@@ -417,7 +556,9 @@ function normalizarProducto(p) {
     modelo: String(p?.modelo ?? '').trim(),
     costoUsd: redondear(Math.max(0, numero(p?.costoUsd))),
     precioUsd: redondear(Math.max(0, numero(p?.precioUsd))),
-    stock: Math.max(0, Math.floor(numero(p?.stock))),
+    stock: stockSanMartin + stockDoralBaralt,
+    stockSanMartin,
+    stockDoralBaralt,
     stockMinimo: Math.max(0, Math.floor(numero(p?.stockMinimo))),
   };
 }
@@ -455,9 +596,12 @@ function normalizarMovimiento(m) {
         costoUsd: redondear(numero(it?.costoUsd)),
       }))
     : [];
+  const localNorm = normalizarLocalId(m?.local);
+
   return {
     id: String(m?.id ?? uid()),
     tipo: ['venta', 'entrada', 'ajuste', 'creacion'].includes(m?.tipo) ? m.tipo : 'ajuste',
+    local: localNorm && localNorm !== LOCAL_TODOS ? localNorm : '',
     numero: m?.numero ? String(m.numero) : '',
     fecha: m?.fecha ?? new Date().toISOString(),
     items,
@@ -472,14 +616,62 @@ function normalizarMovimiento(m) {
   };
 }
 
+function normalizarServicio(s) {
+  const localNorm = normalizarLocalId(s?.local);
+  const local = localNorm && localNorm !== LOCAL_TODOS ? localNorm : 'SanMartin';
+
+  const servicioRaw = String(s?.servicio ?? '').trim();
+  const servicio = SERVICIOS_OPCIONES.includes(servicioRaw)
+    ? servicioRaw
+    : (SERVICIOS_OPCIONES.find((opcion) => normalizar(opcion) === normalizar(servicioRaw)) || SERVICIOS_OPCIONES[0]);
+
+  const estadoRaw = String(s?.estado ?? '').trim();
+  const estado = ESTADOS_SERVICIO.find((e) => normalizar(e) === normalizar(estadoRaw)) || 'Pendiente';
+
+  let fecha = s?.fecha;
+  if (!fecha || Number.isNaN(new Date(fecha).getTime())) fecha = new Date().toISOString();
+  fecha = new Date(fecha).toISOString();
+
+  let fechaEntrega = '';
+  if (estado === 'Entregado') {
+    const raw = s?.fechaEntrega;
+    fechaEntrega = raw && !Number.isNaN(new Date(raw).getTime())
+      ? new Date(raw).toISOString()
+      : '';
+  }
+
+  return {
+    id: String(s?.id ?? '').trim(),
+    fecha,
+    local,
+    cliente: String(s?.cliente ?? '').trim(),
+    numeroCliente: String(s?.numeroCliente ?? '').trim(),
+    telefonoEquipo: String(s?.telefonoEquipo ?? '').trim(),
+    servicio,
+    detalleExtra: servicio === 'Otro servicio' ? String(s?.detalleExtra ?? '').trim() : '',
+    precioUsd: redondear(Math.max(0, numero(s?.precioUsd))),
+    estado,
+    fechaEntrega,
+  };
+}
+
 /* -------------------------------------------------------------------------
    5. DATOS DEMO Y PERSISTENCIA
    ------------------------------------------------------------------------- */
 function crearDemo() {
-  const productos = SEED_PRODUCTOS.map((p) => ({ ...p }));
+  const productos = SEED_PRODUCTOS.map((p) => {
+    const total = Math.max(0, Math.floor(numero(p.stock)));
+    const stockSanMartin = total > 0 ? Math.ceil(total / 2) : 0;
+    return {
+      ...p,
+      stock: total,
+      stockSanMartin,
+      stockDoralBaralt: total - stockSanMartin,
+    };
+  });
   const porSku = new Map(productos.map((p) => [p.sku, p]));
 
-  const ventas = VENTAS_DEMO.map((v) => {
+  const ventas = VENTAS_DEMO.map((v, indice) => {
     const items = v.items
       .map(([sku, cantidad]) => {
         const p = porSku.get(sku);
@@ -498,6 +690,7 @@ function crearDemo() {
     return {
       id: uid(),
       tipo: 'venta',
+      local: indice % 2 === 0 ? 'SanMartin' : 'DoralBaralt',
       numero: '',
       fecha: new Date(Date.now() - v.mins * 60000).toISOString(),
       items,
@@ -523,6 +716,7 @@ function crearDemo() {
     return {
       id: uid(),
       tipo: 'entrada',
+      local: e.local || 'SanMartin',
       numero: '',
       fecha: new Date(Date.now() - e.mins * 60000).toISOString(),
       items: [{
@@ -550,6 +744,7 @@ function crearDemo() {
   return {
     productos,
     movimientos,
+    servicios: crearServiciosDemo(),
     config: { ...CONFIG_DEFAULT },
   };
 }
@@ -557,6 +752,7 @@ function crearDemo() {
 function guardarDatos() {
   escribirStorage(STORAGE.productos, state.datos.productos);
   escribirStorage(STORAGE.movimientos, state.datos.movimientos);
+  escribirStorage(STORAGE.servicios, state.datos.servicios || []);
   escribirStorage(STORAGE.config, state.datos.config);
   escribirStorage(STORAGE.origen, state.origenDatos);
 }
@@ -567,32 +763,53 @@ function cargarConfigLocal() {
     ...CONFIG_DEFAULT,
     ...(guardada && typeof guardada === 'object' ? guardada : {}),
   };
+  const local = normalizarLocalId(base.local) || LOCAL_TODOS;
+  const ventaLocalRaw = normalizarLocalId(base.ventaLocal);
   state.datos.config = {
     negocio: String(base.negocio || CONFIG_DEFAULT.negocio).trim().slice(0, 40) || CONFIG_DEFAULT.negocio,
     telefono: String(base.telefono || '').trim().slice(0, 30),
     tasa: Math.max(0, numero(base.tasa)),
     porPagina: [5, 10, 20, 50].includes(Number(base.porPagina)) ? Number(base.porPagina) : 10,
+    local,
+    ventaLocal: ventaLocalRaw && ventaLocalRaw !== LOCAL_TODOS ? ventaLocalRaw : 'SanMartin',
   };
+}
+
+function sincronizarLocalDesdeConfig() {
+  state.local = normalizarLocalId(state.datos.config.local) || LOCAL_TODOS;
+  const ventaLocal = normalizarLocalId(state.datos.config.ventaLocal);
+  state.venta.local = ventaLocal && ventaLocal !== LOCAL_TODOS ? ventaLocal : 'SanMartin';
+  if (state.local !== LOCAL_TODOS) state.venta.local = state.local;
 }
 
 async function cargarDatos() {
   if (!API_URL) {
     const productosGuardados = leerStorage(STORAGE.productos);
     const movimientosGuardados = leerStorage(STORAGE.movimientos);
+    const serviciosGuardados = leerStorage(STORAGE.servicios);
     cargarConfigLocal();
+    const configPrevia = { ...state.datos.config };
 
     if (Array.isArray(productosGuardados)) {
       state.datos.productos = productosGuardados.map(normalizarProducto);
       state.datos.movimientos = Array.isArray(movimientosGuardados)
         ? movimientosGuardados.map(normalizarMovimiento)
         : [];
+      state.datos.servicios = Array.isArray(serviciosGuardados)
+        ? serviciosGuardados.map(normalizarServicio)
+        : crearServiciosDemo();
     } else {
-      state.datos = crearDemo();
-      state.datos.config = { ...CONFIG_DEFAULT, ...state.datos.config };
+      const demo = crearDemo();
+      state.datos.productos = demo.productos;
+      state.datos.movimientos = demo.movimientos;
+      state.datos.servicios = demo.servicios;
     }
+    state.datos.config = configPrevia;
+
     state.modo = 'demo';
     state.origenDatos = 'demo';
     state.errorApi = '';
+    sincronizarLocalDesdeConfig();
     guardarDatos();
     return;
   }
@@ -615,6 +832,8 @@ async function cargarDatos() {
 
     state.datos.productos = productos;
 
+    const origenCache = leerStorage(STORAGE.origen);
+
     let movimientosServidor = null;
     try {
       const respuestaMovimientos = await apiGet('movimientos');
@@ -628,14 +847,33 @@ async function cargarDatos() {
     if (movimientosServidor) {
       state.datos.movimientos = movimientosServidor;
     } else {
-      const origenCache = leerStorage(STORAGE.origen);
       const movimientosCache = leerStorage(STORAGE.movimientos);
       state.datos.movimientos = origenCache === 'api' && Array.isArray(movimientosCache)
         ? movimientosCache.map(normalizarMovimiento)
         : [];
     }
 
+    let serviciosServidor = null;
+    try {
+      const respuestaServicios = await apiGet('servicios');
+      if (Array.isArray(respuestaServicios?.servicios)) {
+        serviciosServidor = respuestaServicios.servicios.map(normalizarServicio);
+      }
+    } catch (error) {
+      console.warn('No se pudieron cargar los servicios técnicos desde la API:', error);
+    }
+
+    if (serviciosServidor) {
+      state.datos.servicios = serviciosServidor;
+    } else {
+      const serviciosCache = leerStorage(STORAGE.servicios);
+      state.datos.servicios = origenCache === 'api' && Array.isArray(serviciosCache)
+        ? serviciosCache.map(normalizarServicio)
+        : [];
+    }
+
     cargarConfigLocal();
+    sincronizarLocalDesdeConfig();
     state.modo = 'api';
     state.origenDatos = 'api';
     state.errorApi = '';
@@ -648,20 +886,26 @@ async function cargarDatos() {
     const origenCache = leerStorage(STORAGE.origen);
     const productosCache = leerStorage(STORAGE.productos);
     const movimientosCache = leerStorage(STORAGE.movimientos);
+    const serviciosCache = leerStorage(STORAGE.servicios);
 
     if (origenCache === 'api' && Array.isArray(productosCache)) {
       state.datos.productos = productosCache.map(normalizarProducto);
       state.datos.movimientos = Array.isArray(movimientosCache)
         ? movimientosCache.map(normalizarMovimiento)
         : [];
+      state.datos.servicios = Array.isArray(serviciosCache)
+        ? serviciosCache.map(normalizarServicio)
+        : [];
       state.origenDatos = 'api';
     } else {
       state.datos.productos = [];
       state.datos.movimientos = [];
+      state.datos.servicios = [];
       state.origenDatos = 'demo';
     }
 
     cargarConfigLocal();
+    sincronizarLocalDesdeConfig();
   }
 }
 
@@ -734,17 +978,21 @@ function buscarProducto(sku) {
 
 function productosAlerta() {
   return state.datos.productos
-    .filter((p) => p.stock <= p.stockMinimo)
+    .filter((p) => stockProducto(p) <= p.stockMinimo)
     .sort((a, b) => {
-      const ia = a.stock / Math.max(a.stockMinimo, 1);
-      const ib = b.stock / Math.max(b.stockMinimo, 1);
+      const sa = stockProducto(a);
+      const sb = stockProducto(b);
+      const ia = sa / Math.max(a.stockMinimo, 1);
+      const ib = sb / Math.max(b.stockMinimo, 1);
       return ia - ib || a.nombre.localeCompare(b.nombre, 'es');
     });
 }
 
-function calcularEstadisticas() {
+function calcularEstadisticas(local = state.local) {
   const productos = state.datos.productos;
-  const ventas = state.datos.movimientos.filter((m) => m.tipo === 'venta');
+  const ventas = state.datos.movimientos.filter(
+    (m) => m.tipo === 'venta' && coincideLocal(m.local, local)
+  );
   const ahora = new Date();
   const inicioHoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate());
   const inicio7 = new Date(inicioHoy);
@@ -760,17 +1008,20 @@ function calcularEstadisticas() {
     0
   );
   const valorCosto = redondear(
-    productos.reduce((s, p) => s + p.costoUsd * p.stock, 0)
+    productos.reduce((s, p) => s + p.costoUsd * stockProducto(p, local), 0)
   );
   const valorVenta = redondear(
-    productos.reduce((s, p) => s + p.precioUsd * p.stock, 0)
+    productos.reduce((s, p) => s + p.precioUsd * stockProducto(p, local), 0)
   );
   const margenPotencial = valorVenta > 0
     ? redondear(((valorVenta - valorCosto) / valorVenta) * 100)
     : 0;
-  const unidades = productos.reduce((s, p) => s + p.stock, 0);
-  const bajos = productos.filter((p) => p.stock > 0 && p.stock <= p.stockMinimo).length;
-  const agotados = productos.filter((p) => p.stock <= 0).length;
+  const unidades = productos.reduce((s, p) => s + stockProducto(p, local), 0);
+  const bajos = productos.filter((p) => {
+    const stock = stockProducto(p, local);
+    return stock > 0 && stock <= p.stockMinimo;
+  }).length;
+  const agotados = productos.filter((p) => stockProducto(p, local) <= 0).length;
   const optimos = productos.length - bajos - agotados;
 
   return {
@@ -792,8 +1043,31 @@ function calcularEstadisticas() {
   };
 }
 
-function datosTendencia(dias = 7) {
-  const ventas = state.datos.movimientos.filter((m) => m.tipo === 'venta');
+function calcularEstadisticasServicios(local = state.local) {
+  const servicios = state.datos.servicios.filter((s) => coincideLocal(s.local, local));
+  const pendientes = servicios.filter((s) => s.estado === 'Pendiente').length;
+  const listos = servicios.filter((s) => s.estado === 'Listo').length;
+  const entregados = servicios.filter((s) => s.estado === 'Entregado').length;
+  const ingresosEntregados = redondear(
+    servicios
+      .filter((s) => s.estado === 'Entregado')
+      .reduce((sum, s) => sum + s.precioUsd, 0)
+  );
+
+  return {
+    total: servicios.length,
+    pendientes,
+    listos,
+    entregados,
+    activos: pendientes + listos,
+    ingresosEntregados,
+  };
+}
+
+function datosTendencia(dias = 7, local = state.local) {
+  const ventas = state.datos.movimientos.filter(
+    (m) => m.tipo === 'venta' && coincideLocal(m.local, local)
+  );
   const resultado = [];
   for (let i = dias - 1; i >= 0; i--) {
     const inicio = new Date();
@@ -820,11 +1094,13 @@ function datosTendencia(dias = 7) {
   return resultado;
 }
 
-function distribucionCategorias(limite = 5) {
+function distribucionCategorias(limite = 5, local = state.local) {
   const mapa = new Map();
   state.datos.productos.forEach((p) => {
+    const unidades = stockProducto(p, local);
+    if (unidades <= 0) return;
     const actual = mapa.get(p.categoria) || { categoria: p.categoria, unidades: 0, productos: 0 };
-    actual.unidades += p.stock;
+    actual.unidades += unidades;
     actual.productos += 1;
     mapa.set(p.categoria, actual);
   });
@@ -855,11 +1131,11 @@ function distribucionCategorias(limite = 5) {
   return { items: visibles, total };
 }
 
-function topProductos(limite = 5) {
+function topProductos(limite = 5, local = state.local) {
   const desde = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
   const mapa = new Map();
   state.datos.movimientos
-    .filter((m) => m.tipo === 'venta' && new Date(m.fecha) >= desde)
+    .filter((m) => m.tipo === 'venta' && coincideLocal(m.local, local) && new Date(m.fecha) >= desde)
     .forEach((m) => {
       m.items.forEach((it) => {
         const actual = mapa.get(it.sku) || {
@@ -892,16 +1168,19 @@ function productosFiltrados() {
   }
   switch (state.filtros.estado) {
     case 'optimo':
-      lista = lista.filter((p) => p.stock > p.stockMinimo);
+      lista = lista.filter((p) => stockProducto(p) > p.stockMinimo);
       break;
     case 'bajo':
-      lista = lista.filter((p) => p.stock > 0 && p.stock <= p.stockMinimo);
+      lista = lista.filter((p) => {
+        const stock = stockProducto(p);
+        return stock > 0 && stock <= p.stockMinimo;
+      });
       break;
     case 'agotado':
-      lista = lista.filter((p) => p.stock <= 0);
+      lista = lista.filter((p) => stockProducto(p) <= 0);
       break;
     case 'alertas':
-      lista = lista.filter((p) => p.stock <= p.stockMinimo);
+      lista = lista.filter((p) => stockProducto(p) <= p.stockMinimo);
       break;
     default:
       break;
@@ -912,8 +1191,8 @@ function productosFiltrados() {
   lista.sort((a, b) => {
     switch (orden) {
       case 'nombre-desc': return colisiones(b.nombre, a.nombre);
-      case 'stock-asc': return a.stock - b.stock || colisiones(a.nombre, b.nombre);
-      case 'stock-desc': return b.stock - a.stock || colisiones(a.nombre, b.nombre);
+      case 'stock-asc': return stockProducto(a) - stockProducto(b) || colisiones(a.nombre, b.nombre);
+      case 'stock-desc': return stockProducto(b) - stockProducto(a) || colisiones(a.nombre, b.nombre);
       case 'precio-asc': return a.precioUsd - b.precioUsd;
       case 'precio-desc': return b.precioUsd - a.precioUsd;
       case 'categoria': return colisiones(a.categoria, b.categoria) || colisiones(a.nombre, b.nombre);
@@ -930,15 +1209,35 @@ function categoriasDisponibles() {
 }
 
 function movimientosFiltrados() {
+  const base = state.datos.movimientos.filter((m) => coincideLocal(m.local));
   const lista = state.movFiltro === 'todos'
-    ? [...state.datos.movimientos]
-    : state.datos.movimientos.filter((m) => m.tipo === state.movFiltro);
+    ? [...base]
+    : base.filter((m) => m.tipo === state.movFiltro);
+  return lista.sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
+}
+
+function serviciosFiltrados() {
+  const busqueda = normalizar(state.servBusqueda);
+  let lista = state.datos.servicios.filter((s) => coincideLocal(s.local));
+
+  if (busqueda) {
+    lista = lista.filter((s) => normalizar(
+      `${s.id} ${s.cliente} ${s.numeroCliente} ${s.telefonoEquipo} ${s.servicio} ${s.detalleExtra}`
+    ).includes(busqueda));
+  }
+
+  if (state.servFiltro !== 'todos') {
+    lista = lista.filter((s) => s.estado === state.servFiltro);
+  }
+
   return lista.sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
 }
 
 function productosVenta() {
   let lista = [...state.datos.productos];
   const busqueda = normalizar(state.venta.busqueda);
+  const local = localVenta();
+
   if (busqueda) {
     lista = lista.filter((p) =>
       normalizar(`${p.sku} ${p.nombre} ${p.categoria} ${p.modelo}`).includes(busqueda)
@@ -948,18 +1247,21 @@ function productosVenta() {
     lista = lista.filter((p) => p.categoria === state.venta.categoria);
   }
   return lista.sort((a, b) => {
-    if (a.stock > 0 && b.stock <= 0) return -1;
-    if (a.stock <= 0 && b.stock > 0) return 1;
+    const sa = stockProducto(a, local);
+    const sb = stockProducto(b, local);
+    if (sa > 0 && sb <= 0) return -1;
+    if (sa <= 0 && sb > 0) return 1;
     return a.nombre.localeCompare(b.nombre, 'es');
   });
 }
 
 function itemsCarrito() {
+  const local = localVenta();
   return state.carrito
     .map((item) => {
       const producto = buscarProducto(item.sku);
       if (!producto) return null;
-      const cantidad = Math.min(item.cantidad, Math.max(producto.stock, 0));
+      const cantidad = Math.min(item.cantidad, Math.max(stockProducto(producto, local), 0));
       return { producto, cantidad };
     })
     .filter((it) => it && it.cantidad > 0);
@@ -1023,6 +1325,10 @@ const TITULOS_VISTA = {
     titulo: 'Punto de venta',
     subtitulo: 'Registra ventas rápidas y controla el stock',
   },
+  servicios: {
+    titulo: 'Servicios técnicos',
+    subtitulo: 'Gestiona reparaciones y servicios del taller',
+  },
   movimientos: {
     titulo: 'Movimientos',
     subtitulo: 'Historial de entradas, ventas y ajustes',
@@ -1042,6 +1348,10 @@ const ACENTOS = {
     glow: 'bg-green-400/15',
     icono: 'bg-green-500/10 text-green-300 ring-green-400/20',
   },
+  lime: {
+    glow: 'bg-lime-400/15',
+    icono: 'bg-lime-500/10 text-lime-300 ring-lime-400/20',
+  },
   amber: {
     glow: 'bg-amber-500/15',
     icono: 'bg-amber-500/10 text-amber-400 ring-amber-500/20',
@@ -1059,12 +1369,20 @@ const ACENTOS = {
 function renderShell() {
   const meta = TITULOS_VISTA[state.vista] || TITULOS_VISTA.panel;
   const stats = calcularEstadisticas();
+  const servStats = calcularEstadisticasServicios();
 
   const titulo = $('#page-title');
   const subtitulo = $('#page-subtitle');
   if (titulo) titulo.textContent = meta.titulo;
   if (subtitulo) subtitulo.textContent = meta.subtitulo;
   document.title = `${meta.titulo} · ${state.datos.config.negocio || 'Eduardo Inventario'}`;
+
+  $$('[data-input="local-global"]').forEach((select) => {
+    select.value = state.local;
+  });
+
+  const localSidebar = $('#sidebar-local');
+  if (localSidebar) localSidebar.textContent = nombreLocal(state.local);
 
   const negocio = $('#sidebar-negocio');
   if (negocio) negocio.textContent = state.datos.config.negocio || 'Eduardo Store';
@@ -1079,6 +1397,12 @@ function renderShell() {
   if (badge) {
     badge.textContent = stats.alertas;
     badge.classList.toggle('hidden', stats.alertas === 0);
+  }
+
+  const badgeServicios = $('#nav-badge-servicios');
+  if (badgeServicios) {
+    badgeServicios.textContent = servStats.activos;
+    badgeServicios.classList.toggle('hidden', servStats.activos === 0);
   }
 
   const topAlertas = $('#top-alertas-count');
@@ -1157,6 +1481,7 @@ function render() {
   switch (state.vista) {
     case 'inventario': contenido = vistaInventario(); break;
     case 'ventas': contenido = vistaVentas(); break;
+    case 'servicios': contenido = vistaServicios(); break;
     case 'movimientos': contenido = vistaMovimientos(); break;
     case 'ajustes': contenido = vistaAjustes(); break;
     default: contenido = vistaPanel();
@@ -1288,14 +1613,17 @@ function tarjetaKpi({ etiqueta, valor, detalle, iconoNombre, acento }) {
 
 function vistaPanel() {
   const stats = calcularEstadisticas();
+  const servStats = calcularEstadisticasServicios();
   const tendencia = datosTendencia(7);
   const categorias = distribucionCategorias(5);
   const alertas = productosAlerta();
   const top = topProductos(5);
   const recientes = [...state.datos.movimientos]
+    .filter((m) => coincideLocal(m.local))
     .sort((a, b) => new Date(b.fecha) - new Date(a.fecha))
     .slice(0, 7);
   const totalSemana = redondear(tendencia.reduce((s, d) => s + d.total, 0));
+  const nombreLocalActivo = nombreLocal(state.local, 'Todos los locales');
 
   const kpiAlertas = stats.totalProductos === 0
     ? tarjetaKpi({
@@ -1326,7 +1654,7 @@ function vistaPanel() {
       <div>
         <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-emerald-400">${saludoActual()}</p>
         <h2 class="mt-1 font-display text-2xl font-bold tracking-tight text-white sm:text-[28px]">Tu tienda, de un vistazo</h2>
-        <p class="mt-1 text-sm text-slate-500">Controla el pulso del inventario y cierra ventas sin salir del panel.</p>
+        <p class="mt-1 text-sm text-slate-500">Controla el pulso de tu tienda en <span class="font-medium text-emerald-300">${esc(nombreLocalActivo)}</span> y cierra ventas sin salir del panel.</p>
       </div>
       <div class="flex flex-wrap gap-2">
         <button type="button" data-action="nuevo-producto" class="btn btn-secondary">
@@ -1344,7 +1672,7 @@ function vistaPanel() {
           ${icono('alert-triangle', 'h-5 w-5')}
         </span>
         <div>
-          <p class="text-sm font-semibold text-amber-100">${stats.alertas} producto${stats.alertas === 1 ? '' : 's'} requiere${stats.alertas === 1 ? '' : 'n'} tu atención</p>
+          <p class="text-sm font-semibold text-amber-100">${stats.alertas} producto${stats.alertas === 1 ? '' : 's'} requiere${stats.alertas === 1 ? '' : 'n'} tu atención en ${esc(nombreLocalActivo)}</p>
           <p class="mt-0.5 text-xs text-amber-200/60">${stats.agotados} agotado${stats.agotados === 1 ? '' : 's'} y ${stats.bajos} con stock bajo. Repón antes de la próxima venta.</p>
         </div>
       </div>
@@ -1376,6 +1704,32 @@ function vistaPanel() {
         acento: 'violet',
       })}
       ${kpiAlertas}
+    </section>
+
+    <section class="card p-4 sm:p-5" aria-label="Resumen de servicios técnicos">
+      <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+        <div class="flex items-start gap-3">
+          <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-lime-500/10 text-lime-300 ring-1 ring-inset ring-lime-400/20">
+            ${icono('wrench', 'h-5 w-5')}
+          </span>
+          <div>
+            <p class="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">Servicios técnicos · ${esc(nombreLocalActivo)}</p>
+            <p class="mt-1 font-display text-xl font-bold tracking-tight text-white">Ingresos entregados: <span class="text-emerald-300">${fmtUsd(servStats.ingresosEntregados)}</span></p>
+            <p class="mt-1 text-xs text-slate-500">
+              <span class="font-semibold text-amber-300">${servStats.pendientes} pendientes</span>
+              <span class="text-slate-700">·</span>
+              <span class="font-semibold text-lime-300">${servStats.listos} listos</span>
+              <span class="text-slate-700">·</span>
+              <span class="font-semibold text-emerald-300">${servStats.entregados} entregados</span>
+              <span class="text-slate-700">·</span>
+              <span>${servStats.total} en total</span>
+            </p>
+          </div>
+        </div>
+        <button type="button" data-nav="servicios" class="btn btn-secondary btn-sm self-start xl:self-auto">
+          ${icono('wrench', 'h-3.5 w-3.5')} Gestionar servicios ${icono('arrow-right', 'h-3.5 w-3.5')}
+        </button>
+      </div>
     </section>
 
     <section class="grid gap-4 xl:grid-cols-3">
@@ -1515,6 +1869,7 @@ function listaAlertasPanel(alertas) {
   return `<div class="divide-y divide-slate-800/60 border-t border-slate-800/60">
     ${alertas.slice(0, 5).map((p) => {
       const meta = estadoStock(p);
+      const stock = stockProducto(p);
       return `<div class="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-slate-800/20 sm:px-5">
         <span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-slate-800/70 text-slate-400 ring-1 ring-inset ring-slate-700/60">
           ${icono(iconoCategoria(p.categoria), 'h-4 w-4')}
@@ -1525,7 +1880,7 @@ function listaAlertasPanel(alertas) {
         </div>
         <div class="hidden w-24 shrink-0 sm:block">${fileteStock(p)}</div>
         <span class="badge shrink-0 ${meta.badge}">
-          <span class="h-1.5 w-1.5 rounded-full ${meta.dot}"></span>${p.stock} uds.
+          <span class="h-1.5 w-1.5 rounded-full ${meta.dot}"></span>${stock} uds.
         </span>
         <button type="button" data-action="reabastecer" data-sku="${esc(p.sku)}" class="icon-btn shrink-0" title="Reabastecer ${esc(p.nombre)}" aria-label="Reabastecer ${esc(p.nombre)}">
           ${icono('package-plus', 'h-4 w-4')}
@@ -1590,7 +1945,7 @@ function actividadReciente(movimientos) {
         </span>
         <div class="min-w-0 flex-1">
           <p class="truncate text-xs font-semibold text-slate-200 sm:text-sm">${titulo}</p>
-          <p class="mt-0.5 truncate text-[11px] text-slate-500">${meta.etiqueta}${m.numero ? ' · ' + esc(m.numero) : ''} · ${fechaRelativa(m.fecha)}</p>
+          <p class="mt-0.5 truncate text-[11px] text-slate-500">${meta.etiqueta}${m.numero ? ' · ' + esc(m.numero) : ''}${m.local ? ' · ' + esc(nombreLocalCorto(m.local)) : ''} · ${fechaRelativa(m.fecha)}</p>
         </div>
         <div class="shrink-0 text-right">
           <p class="text-xs font-semibold tabular-nums">${monto}</p>
@@ -1737,6 +2092,7 @@ function filaInventario(p) {
     : 0;
   const claseMargen = margen >= 30 ? 'text-emerald-400' : margen >= 10 ? 'text-amber-400' : 'text-rose-400';
   const gananciaUnidad = redondear(p.precioUsd - p.costoUsd);
+  const stock = stockProducto(p);
   return `<tr class="group transition-colors hover:bg-slate-800/25">
     <td class="px-2 py-2.5">
       <div class="flex items-center gap-2.5">
@@ -1754,9 +2110,9 @@ function filaInventario(p) {
     <td class="hidden px-2 py-2.5 xl:table-cell">
       <span class="badge bg-slate-800/80 text-slate-300 ring-1 ring-inset ring-slate-700/70">${esc(p.categoria)}</span>
     </td>
-    <td class="min-w-[120px] px-2 py-2.5 xl:min-w-[145px]">
+    <td class="min-w-[120px] px-2 py-2.5 xl:min-w-[145px]" title="San Martín: ${p.stockSanMartin} · DoralBaralt: ${p.stockDoralBaralt}">
       <div class="flex items-center justify-between gap-2">
-        <span class="text-sm font-semibold tabular-nums ${meta.texto}">${p.stock}</span>
+        <span class="text-sm font-semibold tabular-nums ${meta.texto}">${stock}</span>
         ${badgeStock(p)}
       </div>
       <div class="mt-1 w-20 max-w-full xl:w-24">${fileteStock(p)}</div>
@@ -1768,7 +2124,7 @@ function filaInventario(p) {
     </td>
     <td class="px-2 py-2.5">
       <div class="flex items-center justify-end gap-0.5">
-        <button type="button" data-action="agregar-carrito" data-sku="${esc(p.sku)}" class="icon-btn h-8 w-8" title="Vender" aria-label="Vender ${esc(p.nombre)}" ${p.stock <= 0 ? 'disabled' : ''}>
+        <button type="button" data-action="agregar-carrito" data-sku="${esc(p.sku)}" class="icon-btn h-8 w-8" title="Vender" aria-label="Vender ${esc(p.nombre)}" ${stock <= 0 ? 'disabled' : ''}>
           ${icono('shopping-cart', 'h-3.5 w-3.5')}
         </button>
         <button type="button" data-action="reabastecer" data-sku="${esc(p.sku)}" class="icon-btn h-8 w-8" title="Reabastecer" aria-label="Reabastecer ${esc(p.nombre)}">
@@ -1790,6 +2146,7 @@ function tarjetaInventarioMovil(p) {
   const margen = p.precioUsd > 0
     ? redondear(((p.precioUsd - p.costoUsd) / p.precioUsd) * 100)
     : 0;
+  const stock = stockProducto(p);
   return `<article class="rounded-xl border border-slate-800/80 bg-[#080c14]/35 p-3.5">
     <div class="flex items-start gap-3">
       <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-800/70 text-slate-400 ring-1 ring-inset ring-slate-700/60">
@@ -1808,7 +2165,7 @@ function tarjetaInventarioMovil(p) {
     <div class="mt-3 grid grid-cols-3 gap-2 rounded-xl border border-slate-800/60 bg-slate-900/40 p-2.5 text-center">
       <div>
         <p class="text-[9px] uppercase tracking-wider text-slate-500">Stock / mín.</p>
-        <p class="mt-0.5 text-xs font-semibold tabular-nums ${meta.texto}">${p.stock} / ${p.stockMinimo}</p>
+        <p class="mt-0.5 text-xs font-semibold tabular-nums ${meta.texto}">${stock} / ${p.stockMinimo}</p>
       </div>
       <div class="border-x border-slate-800/60">
         <p class="text-[9px] uppercase tracking-wider text-slate-500">Precio</p>
@@ -1820,7 +2177,7 @@ function tarjetaInventarioMovil(p) {
       </div>
     </div>
     <div class="mt-3 flex items-center gap-1.5">
-      <button type="button" data-action="agregar-carrito" data-sku="${esc(p.sku)}" class="btn btn-secondary btn-sm flex-1" ${p.stock <= 0 ? 'disabled' : ''}>
+      <button type="button" data-action="agregar-carrito" data-sku="${esc(p.sku)}" class="btn btn-secondary btn-sm flex-1" ${stock <= 0 ? 'disabled' : ''}>
         ${icono('shopping-cart', 'h-3.5 w-3.5')} Vender
       </button>
       <button type="button" data-action="editar-producto" data-sku="${esc(p.sku)}" class="btn btn-secondary btn-sm flex-1">
@@ -1839,8 +2196,21 @@ function tarjetaInventarioMovil(p) {
 /* -------------------------------------------------------------------------
    11. VISTA PUNTO DE VENTA
    ------------------------------------------------------------------------- */
+function selectorLocalVentaHTML() {
+  const localV = localVenta();
+  const bloqueado = state.local !== LOCAL_TODOS;
+  return `<label class="inline-flex items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] px-2.5 py-1.5 text-xs" title="${bloqueado ? 'Cambia el local en el selector global para vender en otro local.' : 'Elige el local desde el que se descuenta el stock.'}">
+    ${icono('map-pin', 'h-3.5 w-3.5 text-emerald-300')}
+    <span class="text-slate-500">Vender en</span>
+    <select data-input="local-venta" class="cursor-pointer bg-transparent text-xs font-semibold text-emerald-200 outline-none disabled:cursor-not-allowed" aria-label="Local de venta" ${bloqueado ? 'disabled' : ''}>
+      ${LOCALES.map((l) => `<option value="${l.id}" ${localV === l.id ? 'selected' : ''} class="bg-slate-900 text-slate-100">${esc(l.nombre)}</option>`).join('')}
+    </select>
+  </label>`;
+}
+
 function vistaVentas() {
-  const stats = calcularEstadisticas();
+  const localV = localVenta();
+  const stats = calcularEstadisticas(localV);
   const productos = productosVenta();
   const totales = totalesCarrito();
   const enCarrito = new Map(state.carrito.map((i) => [i.sku, i.cantidad]));
@@ -1849,10 +2219,11 @@ function vistaVentas() {
   return `<div class="animate-fade space-y-4 pb-16 xl:pb-0">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div class="flex flex-wrap items-center gap-2">
+        ${selectorLocalVentaHTML()}
         <span class="badge bg-emerald-500/10 text-emerald-300 ring-1 ring-inset ring-emerald-500/20">
           ${icono('receipt', 'h-3 w-3')} Hoy: ${stats.ventasHoy} ventas · ${fmtUsd(stats.ingresosHoy)}
         </span>
-        <span class="text-xs text-slate-500">El stock se descuenta automáticamente al cobrar.</span>
+        <span class="text-xs text-slate-500">El stock se descuenta del local seleccionado al cobrar.</span>
       </div>
       <button type="button" data-nav="movimientos" class="btn btn-secondary btn-sm self-start sm:self-auto">
         ${icono('arrow-left-right', 'h-3.5 w-3.5')} Ver movimientos
@@ -1927,15 +2298,17 @@ function vistaVentas() {
 }
 
 function tarjetaProductoVenta(p, cantidadEnCarrito) {
-  const sinStock = p.stock <= 0;
-  const meta = estadoStock(p);
+  const local = localVenta();
+  const stock = stockProducto(p, local);
+  const sinStock = stock <= 0;
+  const meta = estadoStock(p, local);
   return `<button type="button" data-action="agregar-carrito" data-sku="${esc(p.sku)}" class="card hover-lift group relative flex flex-col p-3 text-left ${sinStock ? 'cursor-not-allowed opacity-45' : ''}" ${sinStock ? 'disabled' : ''} aria-label="Agregar ${esc(p.nombre)} al carrito">
     <div class="flex items-start justify-between gap-2">
       <span class="grid h-9 w-9 place-items-center rounded-lg bg-slate-800/70 text-slate-400 ring-1 ring-inset ring-slate-700/60 transition-colors group-hover:text-emerald-300">
         ${icono(iconoCategoria(p.categoria), 'h-4 w-4')}
       </span>
       <span class="badge ${sinStock ? 'bg-rose-500/10 text-rose-300 ring-1 ring-inset ring-rose-500/20' : 'bg-slate-800/80 text-slate-400'}">
-        ${sinStock ? 'Agotado' : p.stock + ' disp.'}
+        ${sinStock ? 'Agotado' : stock + ' disp.'}
       </span>
     </div>
     <p class="mt-3 line-clamp-2 min-h-[2.5rem] text-[13px] font-semibold leading-5 text-slate-100">${esc(p.nombre)}</p>
@@ -1947,7 +2320,7 @@ function tarjetaProductoVenta(p, cantidadEnCarrito) {
       </span>
     </div>
     ${cantidadEnCarrito > 0 ? `<span class="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-emerald-500 px-1 text-[10px] font-bold text-slate-950 ring-2 ring-slate-950">${cantidadEnCarrito}</span>` : ''}
-    ${!sinStock && p.stock <= p.stockMinimo ? `<span class="mt-2 inline-flex items-center gap-1 text-[10px] font-medium ${meta.texto}">${icono('alert-triangle', 'h-3 w-3')} Últimas ${p.stock} unidades</span>` : ''}
+    ${!sinStock && stock <= p.stockMinimo ? `<span class="mt-2 inline-flex items-center gap-1 text-[10px] font-medium ${meta.texto}">${icono('alert-triangle', 'h-3 w-3')} Últimas ${stock} unidades</span>` : ''}
   </button>`;
 }
 
@@ -1959,7 +2332,7 @@ function cuerpoCarrito(totales) {
         <div class="flex items-start gap-2">
           <div class="min-w-0 flex-1">
             <p class="truncate text-xs font-semibold text-slate-100">${esc(p.nombre)}</p>
-            <p class="mt-0.5 text-[10px] text-slate-500">${fmtUsd(p.precioUsd)} c/u · ${p.stock} disponibles</p>
+            <p class="mt-0.5 text-[10px] text-slate-500">${fmtUsd(p.precioUsd)} c/u · ${stockProducto(p, localVenta())} disponibles en ${esc(nombreLocalCorto(localVenta()))}</p>
           </div>
           <button type="button" data-action="cart-quitar" data-sku="${esc(p.sku)}" class="icon-btn h-6 w-6 shrink-0" title="Quitar del carrito" aria-label="Quitar ${esc(p.nombre)}">
             ${icono('x', 'h-3.5 w-3.5')}
@@ -1969,7 +2342,7 @@ function cuerpoCarrito(totales) {
           <div class="flex items-center gap-0.5 rounded-lg border border-slate-700 bg-slate-950/60 p-0.5">
             <button type="button" data-action="cart-menos" data-sku="${esc(p.sku)}" class="grid h-6 w-6 place-items-center rounded-md text-slate-400 transition hover:bg-slate-800 hover:text-white" aria-label="Quitar una unidad">${icono('minus', 'h-3 w-3')}</button>
             <span class="w-7 text-center text-xs font-semibold tabular-nums text-slate-100">${cantidad}</span>
-            <button type="button" data-action="cart-mas" data-sku="${esc(p.sku)}" class="grid h-6 w-6 place-items-center rounded-md text-slate-400 transition hover:bg-slate-800 hover:text-white disabled:opacity-30" aria-label="Agregar una unidad" ${cantidad >= p.stock ? 'disabled' : ''}>${icono('plus', 'h-3 w-3')}</button>
+            <button type="button" data-action="cart-mas" data-sku="${esc(p.sku)}" class="grid h-6 w-6 place-items-center rounded-md text-slate-400 transition hover:bg-slate-800 hover:text-white disabled:opacity-30" aria-label="Agregar una unidad" ${cantidad >= stockProducto(p, localVenta()) ? 'disabled' : ''}>${icono('plus', 'h-3 w-3')}</button>
           </div>
           <p class="text-sm font-semibold tabular-nums text-slate-100">${fmtUsd(p.precioUsd * cantidad)}</p>
         </div>
@@ -1978,6 +2351,10 @@ function cuerpoCarrito(totales) {
 
     <div class="space-y-3 border-t border-slate-800/70 p-4">
       <div class="space-y-1.5 text-xs">
+        <div class="flex items-center justify-between text-slate-500">
+          <span>Local de venta</span>
+          <span class="font-semibold text-emerald-300">${esc(nombreLocal(localVenta()))}</span>
+        </div>
         <div class="flex items-center justify-between text-slate-500">
           <span>Subtotal</span>
           <span class="tabular-nums text-slate-300" id="carrito-subtotal">${fmtUsd(totales.subtotal)}</span>
@@ -2058,7 +2435,7 @@ function actualizarResumenCarrito() {
    12. VISTA MOVIMIENTOS
    ------------------------------------------------------------------------- */
 function vistaMovimientos() {
-  const todos = state.datos.movimientos;
+  const todos = state.datos.movimientos.filter((m) => coincideLocal(m.local));
   const conteos = {
     todos: todos.length,
     venta: todos.filter((m) => m.tipo === 'venta').length,
@@ -2089,17 +2466,18 @@ function vistaMovimientos() {
           <span class="rounded-full px-1.5 text-[10px] font-bold tabular-nums ${state.movFiltro === clave ? 'bg-emerald-500/20 text-emerald-200' : 'bg-slate-800 text-slate-400'}">${cantidad}</span>
         </button>`).join('')}
       </div>
-      <p class="text-xs text-slate-500">${filtrados.length} movimiento${filtrados.length === 1 ? '' : 's'}</p>
+      <p class="text-xs text-slate-500">${filtrados.length} movimiento${filtrados.length === 1 ? '' : 's'} · ${esc(nombreLocal(state.local))}</p>
     </div>
 
     ${filtrados.length ? `<div class="card overflow-hidden">
       <div class="hidden overflow-x-auto md:block">
-        <table class="w-full min-w-[860px] text-sm">
+        <table class="w-full min-w-[960px] text-sm">
           <caption class="sr-only">Historial de movimientos de inventario</caption>
           <thead class="table-head">
             <tr>
               <th scope="col" class="px-4 py-3 text-left">Fecha</th>
               <th scope="col" class="px-3 py-3 text-left">Tipo</th>
+              <th scope="col" class="px-3 py-3 text-left">Local</th>
               <th scope="col" class="px-3 py-3 text-left">Detalle</th>
               <th scope="col" class="px-3 py-3 text-right">Unidades</th>
               <th scope="col" class="px-4 py-3 text-right">Monto</th>
@@ -2118,7 +2496,9 @@ function vistaMovimientos() {
       iconoNombre: 'arrow-left-right',
       titulo: 'Sin movimientos en este filtro',
       texto: state.movFiltro === 'todos'
-        ? 'Las ventas, entradas y ajustes de inventario aparecerán aquí.'
+        ? (state.local === LOCAL_TODOS
+            ? 'Las ventas, entradas y ajustes de inventario aparecerán aquí.'
+            : `No hay movimientos registrados en ${nombreLocal(state.local)}.`)
         : 'No hay movimientos de este tipo. Prueba con otro filtro.',
       accion: state.movFiltro !== 'todos'
         ? '<button type="button" data-action="filtrar-mov" data-tipo="todos" class="btn btn-secondary">Ver todos</button>'
@@ -2154,6 +2534,11 @@ function filaMovimiento(m) {
     <td class="px-3 py-3">
       <span class="badge ${meta.badge}">${icono(meta.icono, 'h-3 w-3')} ${meta.etiqueta}</span>
     </td>
+    <td class="whitespace-nowrap px-3 py-3">
+      ${m.local
+        ? `<span class="badge bg-slate-800/80 text-slate-300 ring-1 ring-inset ring-slate-700/70" title="${esc(nombreLocal(m.local))}"><span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>${esc(nombreLocalCorto(m.local))}</span>`
+        : '<span class="text-xs text-slate-600">—</span>'}
+    </td>
     <td class="max-w-[340px] px-3 py-3">
       <p class="truncate text-xs font-semibold text-slate-200">${titulo}</p>
       <p class="mt-0.5 truncate text-[11px] text-slate-500">${sub}</p>
@@ -2182,8 +2567,11 @@ function tarjetaMovimientoMovil(m) {
       </span>
       <div class="min-w-0 flex-1">
         <div class="flex items-start justify-between gap-2">
-          <span class="badge ${meta.badge}">${meta.etiqueta}</span>
-          <span class="text-[10px] text-slate-500">${fmtFechaCorta(m.fecha)} · ${fmtHora(m.fecha)}</span>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="badge ${meta.badge}">${meta.etiqueta}</span>
+            ${m.local ? `<span class="badge bg-slate-800/80 text-slate-300 ring-1 ring-inset ring-slate-700/70"><span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>${esc(nombreLocalCorto(m.local))}</span>` : ''}
+          </div>
+          <span class="shrink-0 text-[10px] text-slate-500">${fmtFechaCorta(m.fecha)} · ${fmtHora(m.fecha)}</span>
         </div>
         <p class="mt-1.5 text-xs font-semibold text-slate-200">${titulo}</p>
         <p class="mt-0.5 truncate text-[11px] text-slate-500">${sub}</p>
@@ -2196,6 +2584,309 @@ function tarjetaMovimientoMovil(m) {
         : m.tipo === 'entrada'
           ? `<span class="tabular-nums text-slate-400">${fmtUsd(m.total)} costo</span>`
           : '<span class="text-slate-600">—</span>'}
+    </div>
+  </article>`;
+}
+
+/* -------------------------------------------------------------------------
+   12B. VISTA SERVICIOS TÉCNICOS
+   ------------------------------------------------------------------------- */
+function urlWhatsAppServicio(servicio) {
+  const digitos = String(servicio.numeroCliente || '').replace(/\D/g, '');
+  if (!digitos) return '';
+  let numero = digitos;
+  if (digitos.startsWith('0')) numero = '58' + digitos.slice(1);
+  else if (digitos.length === 10 && !digitos.startsWith('58')) numero = '58' + digitos;
+
+  const mensaje = `Hola ${servicio.cliente}, te escribimos de ${state.datos.config.negocio || 'Eduardo Store'} por el servicio de tu equipo ${servicio.telefonoEquipo}. Estado actual: ${servicio.estado}.`;
+  return `https://wa.me/${numero}?text=${encodeURIComponent(mensaje)}`;
+}
+
+function botonWhatsAppServicio(servicio, compacto = false) {
+  const url = urlWhatsAppServicio(servicio);
+  if (!url) return '';
+
+  if (compacto) {
+    return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-500/25 bg-emerald-500/[0.08] px-2.5 py-1.5 text-[11px] font-semibold text-emerald-300 transition hover:bg-emerald-500/15" title="Abrir WhatsApp" aria-label="Abrir WhatsApp de ${esc(servicio.cliente)}">
+      ${icono('message-circle', 'h-3.5 w-3.5')} WhatsApp
+    </a>`;
+  }
+
+  return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" class="icon-btn h-7 w-7 shrink-0 text-emerald-300 hover:bg-emerald-500/10 hover:text-emerald-200" title="Abrir WhatsApp" aria-label="Abrir WhatsApp de ${esc(servicio.cliente)}">
+    ${icono('message-circle', 'h-3.5 w-3.5')}
+  </a>`;
+}
+
+function selectorEstadoServicio(servicio) {
+  const meta = ESTADO_SERVICIO_META[servicio.estado] || ESTADO_SERVICIO_META.Pendiente;
+  return `<div class="relative inline-flex shrink-0 items-center">
+    <select data-input="servicio-estado" data-id="${esc(servicio.id)}" class="h-8 cursor-pointer appearance-none rounded-full border py-1 pl-3 pr-7 text-[11px] font-semibold outline-none transition focus:ring-2 focus:ring-emerald-400/40 ${meta.select}" aria-label="Estado del servicio de ${esc(servicio.cliente)}">
+      ${ESTADOS_SERVICIO.map((estado) => `<option value="${estado}" ${estado === servicio.estado ? 'selected' : ''} class="bg-slate-900 text-slate-100">${estado}</option>`).join('')}
+    </select>
+    <span class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 opacity-70">${icono('chevron-down', 'h-3 w-3')}</span>
+  </div>`;
+}
+
+function etiquetaLocalBadge(local) {
+  if (!local) return '<span class="text-xs text-slate-600">Sin local</span>';
+  return `<span class="badge bg-slate-800/80 text-slate-300 ring-1 ring-inset ring-slate-700/70" title="${esc(nombreLocal(local))}">
+    <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>${esc(nombreLocalCorto(local))}
+  </span>`;
+}
+
+function tarjetaResumenServicio({ etiqueta, valor, detalle, iconoNombre, acento }) {
+  const color = ACENTOS[acento] || ACENTOS.mint;
+  return `<article class="card relative overflow-hidden p-4">
+    <div class="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full ${color.glow} blur-2xl" aria-hidden="true"></div>
+    <div class="relative flex min-h-[1.75rem] items-start justify-between gap-2">
+      <p class="text-[10px] font-semibold uppercase leading-4 tracking-[0.12em] text-slate-500">${etiqueta}</p>
+      <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg ring-1 ring-inset ${color.icono}">
+        ${icono(iconoNombre, 'h-4 w-4')}
+      </span>
+    </div>
+    <p class="relative mt-1.5 truncate font-display text-[26px] font-bold leading-none tracking-tight text-white tabular-nums">${valor}</p>
+    <div class="relative mt-2.5 text-[11px] leading-relaxed text-slate-500">${detalle}</div>
+  </article>`;
+}
+
+function siguienteIdServicio() {
+  const numeros = state.datos.servicios.map((s) => {
+    const m = String(s.id || '').match(/^SRV-(\d+)$/i);
+    return m ? Number(m[1]) : 0;
+  });
+  return 'SRV-' + String(Math.max(0, ...numeros) + 1).padStart(4, '0');
+}
+
+function vistaServicios() {
+  const stats = calcularEstadisticasServicios();
+  const busqueda = normalizar(state.servBusqueda);
+  const baseLocal = state.datos.servicios.filter((s) => coincideLocal(s.local));
+  const baseBusqueda = busqueda
+    ? baseLocal.filter((s) => normalizar(`${s.id} ${s.cliente} ${s.numeroCliente} ${s.telefonoEquipo} ${s.servicio} ${s.detalleExtra}`).includes(busqueda))
+    : baseLocal;
+
+  const conteos = {
+    todos: baseBusqueda.length,
+    Pendiente: baseBusqueda.filter((s) => s.estado === 'Pendiente').length,
+    Listo: baseBusqueda.filter((s) => s.estado === 'Listo').length,
+    Entregado: baseBusqueda.filter((s) => s.estado === 'Entregado').length,
+  };
+
+  const filtrados = serviciosFiltrados();
+  const porPagina = Number(state.datos.config.porPagina) || 10;
+  const totalPaginas = Math.max(1, Math.ceil(filtrados.length / porPagina));
+  state.servPagina = Math.min(Math.max(1, state.servPagina), totalPaginas);
+  const pagina = state.servPagina;
+  const visibles = filtrados.slice((pagina - 1) * porPagina, pagina * porPagina);
+  const nombreLocalActivo = nombreLocal(state.local, 'Todos los locales');
+  const hayFiltrosServicio = Boolean(state.servBusqueda || state.servFiltro !== 'todos');
+
+  const filtros = [
+    ['todos', 'Todos', conteos.todos],
+    ['Pendiente', 'Pendientes', conteos.Pendiente],
+    ['Listo', 'Listos', conteos.Listo],
+    ['Entregado', 'Entregados', conteos.Entregado],
+  ];
+
+  const resumen = `<section class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Resumen de servicios técnicos">
+    ${tarjetaResumenServicio({
+      etiqueta: 'Ingresos entregados',
+      valor: fmtUsd(stats.ingresosEntregados),
+      detalle: `<span class="font-semibold text-emerald-400">${stats.entregados} entregado${stats.entregados === 1 ? '' : 's'}</span> · ${esc(nombreLocal(state.local, 'Todos los locales'))}`,
+      iconoNombre: 'wallet',
+      acento: 'emerald',
+    })}
+    ${tarjetaResumenServicio({
+      etiqueta: 'Pendientes',
+      valor: String(stats.pendientes),
+      detalle: 'En espera de revisión',
+      iconoNombre: 'clock',
+      acento: 'amber',
+    })}
+    ${tarjetaResumenServicio({
+      etiqueta: 'Listos',
+      valor: String(stats.listos),
+      detalle: 'Para entregar al cliente',
+      iconoNombre: 'badge-check',
+      acento: 'lime',
+    })}
+    ${tarjetaResumenServicio({
+      etiqueta: 'Entregados',
+      valor: String(stats.entregados),
+      detalle: 'Servicios finalizados',
+      iconoNombre: 'circle-check',
+      acento: 'mint',
+    })}
+  </section>`;
+
+  let contenido = '';
+
+  if (!state.datos.servicios.length) {
+    contenido = `<div class="card">${estadoVacio({
+      iconoNombre: 'wrench',
+      titulo: 'Aún no hay servicios técnicos',
+      texto: 'Registra el primer equipo recibido para llevar el control de reparaciones e ingresos del taller.',
+      accion: `<button type="button" data-action="nuevo-servicio" class="btn btn-primary">${icono('plus', 'h-4 w-4')} Nuevo servicio</button>`,
+    })}</div>`;
+  } else if (!filtrados.length) {
+    contenido = `<div class="card">${estadoVacio({
+      iconoNombre: 'search-x',
+      titulo: 'No hay servicios con estos filtros',
+      texto: 'Prueba con otro término de búsqueda, cambia el estado o selecciona otro local.',
+      accion: hayFiltrosServicio
+        ? `<button type="button" data-action="limpiar-filtros-servicio" class="btn btn-secondary">${icono('rotate-ccw', 'h-4 w-4')} Limpiar filtros</button>`
+        : `<button type="button" data-action="nuevo-servicio" class="btn btn-primary">${icono('plus', 'h-4 w-4')} Nuevo servicio</button>`,
+    })}</div>`;
+  } else {
+    contenido = `<div class="card overflow-hidden">
+      <div class="hidden overflow-x-auto xl:block">
+        <table class="w-full min-w-[920px] text-sm">
+          <caption class="sr-only">Servicios técnicos registrados</caption>
+          <thead class="table-head">
+            <tr>
+              <th scope="col" class="px-3 py-2.5 text-left">Servicio</th>
+              <th scope="col" class="px-2.5 py-2.5 text-left">Cliente</th>
+              <th scope="col" class="px-2.5 py-2.5 text-left">Equipo</th>
+              <th scope="col" class="px-2.5 py-2.5 text-left">Local</th>
+              <th scope="col" class="px-2.5 py-2.5 text-right tabular-nums">Precio</th>
+              <th scope="col" class="px-2.5 py-2.5 text-left">Estado</th>
+              <th scope="col" class="px-3 py-2.5 text-right">Acciones</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-800/60">
+            ${visibles.map((s) => filaServicio(s)).join('')}
+          </tbody>
+        </table>
+      </div>
+      <div class="space-y-3 p-3 xl:hidden">
+        ${visibles.map((s) => tarjetaServicioMovil(s)).join('')}
+      </div>
+      ${paginador(filtrados.length, pagina, porPagina, 'servicios')}
+    </div>`;
+  }
+
+  return `<div class="animate-in space-y-4">
+    <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+      <div>
+        <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-emerald-400">Taller</p>
+        <h2 class="mt-1 font-display text-2xl font-bold tracking-tight text-white sm:text-[26px]">Servicios técnicos</h2>
+        <p class="mt-1 text-sm text-slate-500">Control de reparaciones e ingresos para <span class="font-medium text-emerald-300">${esc(nombreLocalActivo)}</span>.</p>
+      </div>
+      <button type="button" data-action="nuevo-servicio" class="btn btn-primary self-start xl:self-auto">
+        ${icono('plus', 'h-4 w-4')} Nuevo servicio
+      </button>
+    </div>
+
+    ${resumen}
+
+    <div class="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
+      <div class="card flex flex-1 flex-col gap-2.5 p-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+        <div class="relative min-w-0 flex-1 sm:min-w-[240px]">
+          <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">${icono('search', 'h-3.5 w-3.5')}</span>
+          <input type="search" class="field h-9 py-1.5 pl-9 text-xs ${state.servBusqueda ? 'pr-9' : ''}" data-input="buscar-servicio" value="${esc(state.servBusqueda)}" placeholder="Buscar cliente, equipo o servicio…" aria-label="Buscar servicios técnicos" autocomplete="off" />
+          ${state.servBusqueda ? `<button type="button" data-action="limpiar-busqueda-servicio" class="icon-btn absolute right-1 top-1/2 h-7 w-7 -translate-y-1/2" aria-label="Limpiar búsqueda">${icono('x', 'h-3.5 w-3.5')}</button>` : ''}
+        </div>
+        <div class="flex flex-wrap gap-2">
+          ${filtros.map(([clave, etiqueta, cantidad]) => `<button type="button" data-action="filtrar-servicio" data-estado="${clave}" class="chip ${state.servFiltro === clave ? 'is-active' : ''}">
+            ${etiqueta}
+            <span class="rounded-full px-1.5 text-[10px] font-bold tabular-nums ${state.servFiltro === clave ? 'bg-emerald-500/20 text-emerald-200' : 'bg-slate-800 text-slate-400'}">${cantidad}</span>
+          </button>`).join('')}
+          ${hayFiltrosServicio ? `<button type="button" data-action="limpiar-filtros-servicio" class="icon-btn h-9 w-9 shrink-0 border border-emerald-500/30 bg-emerald-500/[0.08] text-emerald-300 hover:bg-emerald-500/15" title="Limpiar filtros" aria-label="Limpiar filtros de servicios">
+            ${icono('rotate-ccw', 'h-3.5 w-3.5')}
+          </button>` : ''}
+        </div>
+      </div>
+    </div>
+
+    ${contenido}
+  </div>`;
+}
+
+function filaServicio(s) {
+  const meta = ESTADO_SERVICIO_META[s.estado] || ESTADO_SERVICIO_META.Pendiente;
+  return `<tr class="transition-colors hover:bg-slate-800/25">
+    <td class="px-3 py-2.5">
+      <p class="max-w-[220px] truncate text-xs font-semibold text-slate-100" title="${esc(s.servicio)}">${esc(s.servicio)}</p>
+      ${s.detalleExtra ? `<p class="mt-0.5 max-w-[220px] truncate text-[11px] text-slate-500" title="${esc(s.detalleExtra)}">${esc(s.detalleExtra)}</p>` : ''}
+      <p class="mt-0.5 text-[10px] text-slate-600"><span class="font-mono">${esc(s.id)}</span> · ${fmtFechaCorta(s.fecha)}</p>
+    </td>
+    <td class="px-2.5 py-2.5">
+      <p class="max-w-[150px] truncate text-xs font-medium text-slate-200" title="${esc(s.cliente)}">${esc(s.cliente)}</p>
+      <div class="mt-0.5 flex items-center gap-1">
+        <span class="text-[11px] tabular-nums text-slate-500">${esc(s.numeroCliente)}</span>
+        ${botonWhatsAppServicio(s)}
+      </div>
+    </td>
+    <td class="px-2.5 py-2.5">
+      <p class="max-w-[130px] truncate text-xs text-slate-300" title="${esc(s.telefonoEquipo)}">${esc(s.telefonoEquipo)}</p>
+    </td>
+    <td class="whitespace-nowrap px-2.5 py-2.5">${etiquetaLocalBadge(s.local)}</td>
+    <td class="whitespace-nowrap px-2.5 py-2.5 text-right">
+      <p class="text-sm font-semibold tabular-nums ${s.estado === 'Entregado' ? 'text-emerald-300' : 'text-slate-100'}">${fmtUsd(s.precioUsd)}</p>
+    </td>
+    <td class="px-2.5 py-2.5">${selectorEstadoServicio(s)}</td>
+    <td class="px-3 py-2.5">
+      <div class="flex items-center justify-end gap-0.5">
+        <button type="button" data-action="editar-servicio" data-id="${esc(s.id)}" class="icon-btn h-8 w-8" title="Editar servicio" aria-label="Editar servicio de ${esc(s.cliente)}">
+          ${icono('pencil', 'h-3.5 w-3.5')}
+        </button>
+        <button type="button" data-action="eliminar-servicio" data-id="${esc(s.id)}" class="icon-btn icon-btn-danger h-8 w-8" title="Eliminar servicio" aria-label="Eliminar servicio de ${esc(s.cliente)}">
+          ${icono('trash-2', 'h-3.5 w-3.5')}
+        </button>
+      </div>
+    </td>
+  </tr>`;
+}
+
+function tarjetaServicioMovil(s) {
+  const meta = ESTADO_SERVICIO_META[s.estado] || ESTADO_SERVICIO_META.Pendiente;
+  return `<article class="rounded-xl border border-slate-800/80 bg-[#080c14]/35 p-4">
+    <div class="flex items-start gap-3">
+      <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl ring-1 ring-inset ${meta.badge}">
+        ${icono('wrench', 'h-5 w-5')}
+      </span>
+      <div class="min-w-0 flex-1">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div class="min-w-0">
+            <p class="text-sm font-semibold leading-5 text-slate-100">${esc(s.servicio)}</p>
+            ${s.detalleExtra ? `<p class="mt-0.5 text-[11px] leading-relaxed text-slate-400">${esc(s.detalleExtra)}</p>` : ''}
+            <p class="mt-1 text-[10px] text-slate-600"><span class="font-mono">${esc(s.id)}</span> · ${fmtFechaHora(s.fecha)}</p>
+          </div>
+          ${selectorEstadoServicio(s)}
+        </div>
+      </div>
+    </div>
+
+    <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2.5 rounded-xl border border-slate-800/60 bg-slate-900/40 p-3 text-xs">
+      <div class="min-w-0">
+        <dt class="text-[9px] font-semibold uppercase tracking-wider text-slate-500">Cliente</dt>
+        <dd class="mt-0.5 truncate font-medium text-slate-200">${esc(s.cliente)}</dd>
+      </div>
+      <div class="min-w-0">
+        <dt class="text-[9px] font-semibold uppercase tracking-wider text-slate-500">Local</dt>
+        <dd class="mt-1">${etiquetaLocalBadge(s.local)}</dd>
+      </div>
+      <div class="min-w-0">
+        <dt class="text-[9px] font-semibold uppercase tracking-wider text-slate-500">Teléfono (equipo)</dt>
+        <dd class="mt-0.5 truncate font-medium text-slate-200">${esc(s.telefonoEquipo)}</dd>
+      </div>
+      <div class="min-w-0">
+        <dt class="text-[9px] font-semibold uppercase tracking-wider text-slate-500">Precio</dt>
+        <dd class="mt-0.5 font-semibold tabular-nums ${s.estado === 'Entregado' ? 'text-emerald-300' : 'text-slate-100'}">${fmtUsd(s.precioUsd)}</dd>
+      </div>
+      <div class="col-span-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/60 pt-2.5">
+        <span class="flex items-center gap-1.5 text-[11px] tabular-nums text-slate-500">${icono('phone', 'h-3.5 w-3.5')} ${esc(s.numeroCliente)}</span>
+        ${botonWhatsAppServicio(s, true)}
+      </div>
+    </dl>
+
+    <div class="mt-3 flex items-center justify-end gap-1.5">
+      <button type="button" data-action="editar-servicio" data-id="${esc(s.id)}" class="btn btn-secondary btn-sm">
+        ${icono('pencil', 'h-3.5 w-3.5')} Editar
+      </button>
+      <button type="button" data-action="eliminar-servicio" data-id="${esc(s.id)}" class="icon-btn icon-btn-danger h-8 w-8" title="Eliminar servicio" aria-label="Eliminar servicio de ${esc(s.cliente)}">
+        ${icono('trash-2', 'h-4 w-4')}
+      </button>
     </div>
   </article>`;
 }
@@ -2327,13 +3018,13 @@ Respuesta: { "ok": true, "productos": [ … ] }</pre>
             ${icono('rotate-ccw', 'h-4 w-4')} Restaurar demo
           </button>
           <button type="button" data-action="borrar-todo" class="btn btn-danger justify-start">
-            ${icono('trash-2', 'h-4 w-4')} Borrar inventario y movimientos
+            ${icono('trash-2', 'h-4 w-4')} Borrar inventario, movimientos y servicios
           </button>` : `<span class="rounded-xl border border-dashed border-slate-800 px-3 py-2.5 text-[11px] leading-relaxed text-slate-500 sm:col-span-1">La importación y el reinicio local están deshabilitados mientras la API esté configurada.</span>`}
         </div>
 
         <div class="mt-5 rounded-xl border border-rose-500/20 bg-rose-500/[0.04] p-3">
           <p class="flex items-center gap-1.5 text-[11px] font-semibold text-rose-300">${icono('alert-triangle', 'h-3.5 w-3.5')} Zona sensible</p>
-          <p class="mt-1 text-[11px] leading-relaxed text-slate-500">${esDemo ? 'Borrar el inventario elimina productos y movimientos de este navegador; la configuración del negocio se conserva. Exporta un respaldo antes de continuar.' : 'Los datos provienen de tu API y se gestionan desde la hoja de cálculo. Exporta un respaldo antes de hacer cambios masivos.'}</p>
+          <p class="mt-1 text-[11px] leading-relaxed text-slate-500">${esDemo ? 'Borrar los datos elimina productos, movimientos y servicios técnicos de este navegador; la configuración del negocio se conserva. Exporta un respaldo antes de continuar.' : 'Los datos provienen de tu API y se gestionan desde la hoja de cálculo. Exporta un respaldo antes de hacer cambios masivos.'}</p>
         </div>
         <input type="file" id="input-importar" accept="application/json,.json" class="hidden" />
       </div>
@@ -2364,7 +3055,7 @@ Respuesta: { "ok": true, "productos": [ … ] }</pre>
         </dl>
         <div class="mt-5 border-t border-slate-800/70 pt-4">
           <p class="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">Almacenamiento</p>
-          <p class="mt-1.5 text-[11px] leading-relaxed text-slate-500">${fmtNum(state.datos.productos.length)} productos y ${fmtNum(state.datos.movimientos.length)} movimientos guardados${state.modo === 'api' ? ' en caché local' : ' en este navegador'}.</p>
+          <p class="mt-1.5 text-[11px] leading-relaxed text-slate-500">${fmtNum(state.datos.productos.length)} productos, ${fmtNum(state.datos.movimientos.length)} movimientos y ${fmtNum(state.datos.servicios.length)} servicios guardados${state.modo === 'api' ? ' en caché local' : ' en este navegador'}.</p>
         </div>
       </div>
     </div>
@@ -2527,6 +3218,306 @@ function mostrarErrorFormulario(selector, mensaje) {
 /* -------------------------------------------------------------------------
    17. MODAL PRODUCTO
    ------------------------------------------------------------------------- */
+function modalServicio(id = null) {
+  const existente = id ? state.datos.servicios.find((s) => s.id === id) : null;
+  const esEdicion = Boolean(existente);
+  const localInicial = existente?.local || localVenta();
+  const datos = existente || {
+    local: localInicial,
+    cliente: '',
+    numeroCliente: '',
+    telefonoEquipo: '',
+    servicio: SERVICIOS_OPCIONES[0],
+    detalleExtra: '',
+    precioUsd: '',
+    estado: 'Pendiente',
+  };
+  const esOtro = datos.servicio === 'Otro servicio';
+
+  abrirModal(`
+    <div class="flex items-start justify-between gap-3">
+      <div class="flex items-start gap-3">
+        <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-lime-500/10 text-lime-300 ring-1 ring-inset ring-lime-400/20">
+          ${icono(esEdicion ? 'pencil' : 'wrench', 'h-5 w-5')}
+        </span>
+        <div>
+          <h2 class="font-display text-lg font-bold tracking-tight text-white">${esEdicion ? 'Editar servicio' : 'Nuevo servicio'}</h2>
+          <p class="mt-0.5 text-xs text-slate-500">${esEdicion ? 'Actualiza los datos del servicio técnico.' : 'Registra un equipo recibido en el taller.'}</p>
+        </div>
+      </div>
+      <button type="button" data-action="cerrar-modal" class="icon-btn shrink-0" aria-label="Cerrar">${icono('x', 'h-4 w-4')}</button>
+    </div>
+
+    <form data-form="servicio" data-id="${esc(existente?.id || '')}" class="mt-5">
+      <div class="grid gap-4 sm:grid-cols-2">
+        <label class="block">
+          <span class="mb-1.5 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Local *</span>
+          <select name="local" class="field" required>
+            ${LOCALES.map((l) => `<option value="${l.id}" ${datos.local === l.id ? 'selected' : ''}>${esc(l.nombre)}</option>`).join('')}
+          </select>
+        </label>
+
+        <label class="block">
+          <span class="mb-1.5 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Servicio *</span>
+          <select name="servicio" id="servicio-tipo" data-input="servicio-tipo" class="field" required>
+            ${SERVICIOS_OPCIONES.map((opcion) => `<option value="${esc(opcion)}" ${datos.servicio === opcion ? 'selected' : ''}>${esc(opcion)}</option>`).join('')}
+          </select>
+        </label>
+
+        <label class="block">
+          <span class="mb-1.5 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Cliente *</span>
+          <input type="text" name="cliente" class="field" value="${esc(datos.cliente)}" placeholder="Ej. Toño el amable" maxlength="80" required autocomplete="off" data-autofocus />
+        </label>
+
+        <label class="block">
+          <span class="mb-1.5 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Número cliente *</span>
+          <input type="tel" name="numeroCliente" class="field tabular-nums" value="${esc(datos.numeroCliente)}" placeholder="Ej. 04142302881" maxlength="20" inputmode="tel" required autocomplete="off" />
+          <p class="mt-1 text-[10px] text-slate-600">Se usa para abrir el chat de WhatsApp.</p>
+        </label>
+
+        <label class="block">
+          <span class="mb-1.5 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Teléfono (modelo del equipo) *</span>
+          <input type="text" name="telefonoEquipo" class="field" value="${esc(datos.telefonoEquipo)}" placeholder="Ej. Tecno Spark 8C" maxlength="60" required autocomplete="off" />
+        </label>
+
+        <label class="block">
+          <span class="mb-1.5 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Estado *</span>
+          <select name="estado" class="field" required>
+            ${ESTADOS_SERVICIO.map((estado) => `<option value="${estado}" ${datos.estado === estado ? 'selected' : ''}>${estado}</option>`).join('')}
+          </select>
+        </label>
+
+        <div id="servicio-detalle-wrap" class="${esOtro ? '' : 'hidden'} sm:col-span-2">
+          <label class="block">
+            <span class="mb-1.5 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Detalle extra *</span>
+            <textarea name="detalleExtra" id="servicio-detalle" rows="2" class="field resize-none" maxlength="180" placeholder="Describe el trabajo o la falla del equipo…" ${esOtro ? 'required' : ''}>${esc(datos.detalleExtra)}</textarea>
+          </label>
+        </div>
+
+        <label class="block">
+          <span class="mb-1.5 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Precio (USD) *</span>
+          <input type="number" name="precioUsd" class="field tabular-nums" value="${datos.precioUsd !== '' ? datos.precioUsd : ''}" placeholder="0,00" min="0" step="0.01" inputmode="decimal" required />
+        </label>
+
+        <div class="flex items-end">
+          <p class="rounded-xl border border-slate-800 bg-slate-950/40 px-3 py-2.5 text-[11px] leading-relaxed text-slate-500">
+            Los servicios marcados como <span class="font-semibold text-emerald-300">Entregado</span> suman a los ingresos del local.
+          </p>
+        </div>
+      </div>
+
+      <p data-form-error id="servicio-form-error" class="mt-3 hidden rounded-lg border border-rose-500/25 bg-rose-500/[0.07] px-3 py-2 text-xs text-rose-200" role="alert"></p>
+
+      <div class="mt-5 flex flex-col-reverse gap-2 border-t border-slate-800/70 pt-4 sm:flex-row sm:justify-end">
+        <button type="button" data-action="cerrar-modal" class="btn btn-secondary">Cancelar</button>
+        <button type="submit" class="btn btn-primary">
+          ${icono('save', 'h-4 w-4')} ${esEdicion ? 'Guardar cambios' : 'Crear servicio'}
+        </button>
+      </div>
+    </form>
+  `, { ancho: 'max-w-2xl', etiqueta: esEdicion ? 'Editar servicio' : 'Nuevo servicio' });
+
+  actualizarDetalleServicio();
+}
+
+function actualizarDetalleServicio() {
+  const select = $('#servicio-tipo');
+  const wrap = $('#servicio-detalle-wrap');
+  const detalle = $('#servicio-detalle');
+  if (!select || !wrap || !detalle) return;
+
+  const esOtro = select.value === 'Otro servicio';
+  wrap.classList.toggle('hidden', !esOtro);
+  detalle.required = esOtro;
+}
+
+function validarServicioFormulario(datos) {
+  if (datos.local !== 'SanMartin' && datos.local !== 'DoralBaralt') {
+    return 'Selecciona un local válido (San Martín o DoralBaralt).';
+  }
+  if (!datos.cliente) return 'El cliente es obligatorio.';
+  if (!datos.numeroCliente) return 'El número de cliente es obligatorio.';
+  const digitos = datos.numeroCliente.replace(/\D/g, '');
+  if (digitos.length < 7 || digitos.length > 15) {
+    return 'El número de cliente no es válido. Debe tener entre 7 y 15 dígitos.';
+  }
+  if (!datos.telefonoEquipo) return 'El teléfono (modelo del equipo) es obligatorio.';
+  if (!SERVICIOS_OPCIONES.includes(datos.servicio)) return 'Selecciona un servicio válido.';
+  if (datos.servicio === 'Otro servicio' && !datos.detalleExtra) {
+    return 'Describe el detalle extra del servicio.';
+  }
+  if (!Number.isFinite(datos.precioUsd) || datos.precioUsd < 0) {
+    return 'El precio debe ser un número mayor o igual a 0.';
+  }
+  if (!ESTADOS_SERVICIO.includes(datos.estado)) return 'Selecciona un estado válido.';
+  return '';
+}
+
+async function guardarServicioDesdeFormulario(form) {
+  const idOriginal = form.dataset.id || '';
+  const existente = idOriginal ? state.datos.servicios.find((s) => s.id === idOriginal) : null;
+  const fd = new FormData(form);
+  const precioRaw = String(fd.get('precioUsd') ?? '').trim();
+  const datos = {
+    local: normalizarLocalId(fd.get('local')),
+    cliente: String(fd.get('cliente') ?? '').trim(),
+    numeroCliente: String(fd.get('numeroCliente') ?? '').trim(),
+    telefonoEquipo: String(fd.get('telefonoEquipo') ?? '').trim(),
+    servicio: String(fd.get('servicio') ?? '').trim(),
+    detalleExtra: String(fd.get('detalleExtra') ?? '').trim(),
+    precioUsd: precioRaw === '' ? NaN : numero(precioRaw),
+    estado: String(fd.get('estado') ?? '').trim(),
+  };
+
+  if (datos.servicio !== 'Otro servicio') datos.detalleExtra = '';
+
+  const problema = validarServicioFormulario(datos);
+  if (problema) {
+    mostrarErrorFormulario('#servicio-form-error', problema);
+    return;
+  }
+
+  const boton = form.querySelector('button[type="submit"]');
+  const htmlBoton = boton?.innerHTML;
+  if (boton) {
+    boton.disabled = true;
+    boton.innerHTML = `${icono('loader-circle', 'h-4 w-4 animate-spin')} Guardando…`;
+    refrescarIconos();
+  }
+
+  const ahora = new Date().toISOString();
+  let servicioFinal;
+
+  try {
+    if (state.modo === 'api') {
+      const respuesta = await apiPost('guardarServicio', {
+        servicio: {
+          id: existente ? existente.id : '',
+          ...datos,
+        },
+      });
+      if (respuesta && respuesta.servicio) {
+        servicioFinal = normalizarServicio(respuesta.servicio);
+      } else if (existente) {
+        servicioFinal = normalizarServicio({ ...existente, ...datos });
+      } else {
+        throw new Error('La API no devolvió el servicio creado.');
+      }
+    } else if (existente) {
+      const fechaEntrega = datos.estado === 'Entregado'
+        ? (existente.estado === 'Entregado' && existente.fechaEntrega ? existente.fechaEntrega : ahora)
+        : '';
+      servicioFinal = normalizarServicio({
+        ...existente,
+        ...datos,
+        fechaEntrega,
+      });
+    } else {
+      servicioFinal = normalizarServicio({
+        id: siguienteIdServicio(),
+        fecha: ahora,
+        ...datos,
+        fechaEntrega: datos.estado === 'Entregado' ? ahora : '',
+      });
+    }
+  } catch (error) {
+    console.error('Error al guardar el servicio:', error);
+    toast('No se pudo guardar el servicio', 'error', error.message);
+    if (boton) {
+      boton.disabled = false;
+      boton.innerHTML = htmlBoton;
+      refrescarIconos();
+    }
+    return;
+  }
+
+  if (!servicioFinal.id) servicioFinal.id = existente?.id || siguienteIdServicio();
+
+  const indice = state.datos.servicios.findIndex((s) => s.id === servicioFinal.id);
+  if (indice === -1) state.datos.servicios.unshift(servicioFinal);
+  else state.datos.servicios[indice] = servicioFinal;
+
+  let cambioLocal = false;
+  if (state.local !== LOCAL_TODOS && state.local !== servicioFinal.local) {
+    state.local = servicioFinal.local;
+    state.venta.local = servicioFinal.local;
+    state.carrito = [];
+    state.venta.descuento = 0;
+    state.datos.config.local = state.local;
+    state.datos.config.ventaLocal = state.venta.local;
+    state.filtros.pagina = 1;
+    state.movPagina = 1;
+    state.servPagina = 1;
+    cambioLocal = true;
+  }
+
+  guardarDatos();
+  cerrarModal();
+  render();
+  toast(existente ? 'Servicio actualizado' : 'Servicio creado', 'ok', `${servicioFinal.servicio} · ${nombreLocal(servicioFinal.local)}`);
+  if (cambioLocal) {
+    toast('Filtro de local actualizado', 'info', `Ahora viendo ${nombreLocal(state.local)}.`);
+  }
+}
+
+async function cambiarEstadoServicio(id, estado) {
+  const actual = state.datos.servicios.find((s) => s.id === id);
+  if (!actual) return;
+  const nuevoEstado = ESTADOS_SERVICIO.includes(estado) ? estado : '';
+  if (!nuevoEstado || nuevoEstado === actual.estado) return;
+
+  const ahora = new Date().toISOString();
+  const fechaEntrega = nuevoEstado === 'Entregado'
+    ? (actual.estado === 'Entregado' && actual.fechaEntrega ? actual.fechaEntrega : ahora)
+    : '';
+  let actualizado = normalizarServicio({ ...actual, estado: nuevoEstado, fechaEntrega });
+
+  try {
+    if (state.modo === 'api') {
+      const respuesta = await apiPost('guardarServicio', { servicio: actualizado });
+      if (respuesta && respuesta.servicio) actualizado = normalizarServicio(respuesta.servicio);
+    }
+  } catch (error) {
+    console.error('Error al actualizar el estado del servicio:', error);
+    toast('No se pudo actualizar el estado', 'error', error.message);
+    render();
+    return;
+  }
+
+  const indice = state.datos.servicios.findIndex((s) => s.id === id);
+  if (indice !== -1) state.datos.servicios[indice] = actualizado;
+  guardarDatos();
+  render();
+  toast('Estado actualizado', 'ok', `${actual.cliente} · ${actualizado.estado}`);
+}
+
+async function eliminarServicio(id) {
+  const servicio = state.datos.servicios.find((s) => s.id === id);
+  if (!servicio) return;
+
+  const confirmado = await pedirConfirmacion({
+    titulo: 'Eliminar servicio',
+    mensaje: `¿Seguro que deseas eliminar el servicio de <strong class="text-slate-200">${esc(servicio.cliente)}</strong> (${esc(servicio.servicio)})? Esta acción no se puede deshacer.`,
+    confirmar: 'Eliminar servicio',
+    peligro: true,
+  });
+  if (!confirmado) return;
+
+  if (state.modo === 'api') {
+    try {
+      await apiPost('eliminarServicio', { id: servicio.id });
+    } catch (error) {
+      toast('No se pudo eliminar el servicio', 'error', error.message);
+      return;
+    }
+  }
+
+  state.datos.servicios = state.datos.servicios.filter((s) => s.id !== id);
+  guardarDatos();
+  render();
+  toast('Servicio eliminado', 'ok', `${servicio.servicio} · ${servicio.cliente}`);
+}
+
 function actualizarPreviewMargen() {
   const preview = $('#margen-preview');
   if (!preview) return;
@@ -2562,7 +3553,8 @@ function modalProducto(sku = null) {
     modelo: '',
     costoUsd: '',
     precioUsd: '',
-    stock: 0,
+    stockSanMartin: 0,
+    stockDoralBaralt: 0,
     stockMinimo: 5,
   };
 
@@ -2620,16 +3612,25 @@ function modalProducto(sku = null) {
         </label>
 
         <label class="block">
-          <span class="mb-1.5 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">${esEdicion ? 'Stock actual *' : 'Stock inicial *'}</span>
-          <input type="number" name="stock" class="field tabular-nums" value="${datos.stock}" min="0" step="1" inputmode="numeric" required />
-          ${esEdicion ? `<p class="mt-1 text-[10px] text-slate-600">Los cambios manuales quedan registrados como ajuste.</p>` : ''}
+          <span class="mb-1.5 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Stock Local San Martín *</span>
+          <input type="number" name="stockSanMartin" id="prod-stock-sm" class="field tabular-nums" value="${datos.stockSanMartin}" min="0" step="1" inputmode="numeric" required />
+        </label>
+
+        <label class="block">
+          <span class="mb-1.5 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Stock Local DoralBaralt *</span>
+          <input type="number" name="stockDoralBaralt" id="prod-stock-db" class="field tabular-nums" value="${datos.stockDoralBaralt}" min="0" step="1" inputmode="numeric" required />
+          ${esEdicion ? `<p class="mt-1 text-[10px] text-slate-600">Los cambios de stock quedan registrados como ajuste en cada local.</p>` : ''}
         </label>
 
         <label class="block">
           <span class="mb-1.5 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Stock mínimo *</span>
           <input type="number" name="stockMinimo" class="field tabular-nums" value="${datos.stockMinimo}" min="0" step="1" inputmode="numeric" required />
-          <p class="mt-1 text-[10px] text-slate-600">Te avisaremos cuando llegue a este nivel.</p>
+          <p class="mt-1 text-[10px] text-slate-600">La alerta se calcula con el stock del local activo.</p>
         </label>
+
+        <div class="flex items-end">
+          <p id="prod-stock-total" class="w-full rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-2.5 text-xs text-slate-500">Stock total: <strong class="text-slate-200 tabular-nums">${datos.stockSanMartin + datos.stockDoralBaralt}</strong> unidades</p>
+        </div>
       </div>
 
       <datalist id="lista-categorias">
@@ -2649,63 +3650,77 @@ function modalProducto(sku = null) {
   `, { ancho: 'max-w-2xl', etiqueta: esEdicion ? 'Editar producto' : 'Nuevo producto' });
 
   actualizarPreviewMargen();
+  actualizarPreviewStockTotal();
+}
+
+function actualizarPreviewStockTotal() {
+  const preview = $('#prod-stock-total');
+  if (!preview) return;
+  const sm = Math.max(0, Math.floor(numero($('#prod-stock-sm')?.value)));
+  const db = Math.max(0, Math.floor(numero($('#prod-stock-db')?.value)));
+  preview.innerHTML = `Stock total: <strong class="text-slate-200 tabular-nums">${fmtNum(sm + db)}</strong> unidades <span class="text-slate-600">(San Martín ${fmtNum(sm)} · DoralBaralt ${fmtNum(db)})</span>`;
 }
 
 /* -------------------------------------------------------------------------
    18. GUARDAR PRODUCTO
    ------------------------------------------------------------------------- */
+function movimientoInventarioLocal(tipo, local, producto, cantidad, nota) {
+  return {
+    id: uid(),
+    tipo,
+    local,
+    numero: '',
+    fecha: new Date().toISOString(),
+    items: [{
+      sku: producto.sku,
+      nombre: producto.nombre,
+      cantidad,
+      precioUsd: producto.costoUsd,
+      costoUsd: producto.costoUsd,
+    }],
+    subtotal: 0,
+    descuento: 0,
+    total: 0,
+    costoTotal: 0,
+    ganancia: 0,
+    metodoPago: '',
+    cliente: '',
+    nota,
+  };
+}
+
 async function guardarProducto(producto, originalSku = '') {
   const existente = originalSku ? buscarProducto(originalSku) : null;
-  const stockAnterior = existente ? existente.stock : 0;
-  const delta = producto.stock - stockAnterior;
-  let movimiento = null;
+  const movimientos = [];
 
   if (existente) {
-    if (delta !== 0) {
-      movimiento = {
-        id: uid(),
-        tipo: 'ajuste',
-        numero: '',
-        fecha: new Date().toISOString(),
-        items: [{
-          sku: producto.sku,
-          nombre: producto.nombre,
-          cantidad: delta,
-          precioUsd: producto.costoUsd,
-          costoUsd: producto.costoUsd,
-        }],
-        subtotal: 0,
-        descuento: 0,
-        total: 0,
-        costoTotal: 0,
-        ganancia: 0,
-        metodoPago: '',
-        cliente: '',
-        nota: 'Ajuste manual al editar el producto',
-      };
-    }
+    LOCALES.forEach((local) => {
+      const anterior = Math.max(0, Math.floor(numero(existente[local.stockKey])));
+      const nuevo = Math.max(0, Math.floor(numero(producto[local.stockKey])));
+      const delta = nuevo - anterior;
+      if (delta !== 0) {
+        movimientos.push(movimientoInventarioLocal(
+          'ajuste',
+          local.id,
+          producto,
+          delta,
+          'Ajuste manual al editar el producto'
+        ));
+      }
+    });
   } else {
-    movimiento = {
-      id: uid(),
-      tipo: 'creacion',
-      numero: '',
-      fecha: new Date().toISOString(),
-      items: [{
-        sku: producto.sku,
-        nombre: producto.nombre,
-        cantidad: producto.stock,
-        precioUsd: producto.costoUsd,
-        costoUsd: producto.costoUsd,
-      }],
-      subtotal: 0,
-      descuento: 0,
-      total: 0,
-      costoTotal: 0,
-      ganancia: 0,
-      metodoPago: '',
-      cliente: '',
-      nota: 'Producto creado',
-    };
+    LOCALES.forEach((local) => {
+      const cantidad = Math.max(0, Math.floor(numero(producto[local.stockKey])));
+      if (cantidad > 0) {
+        movimientos.push(movimientoInventarioLocal(
+          'creacion',
+          local.id,
+          producto,
+          cantidad,
+          'Producto creado'
+        ));
+      }
+    });
   }
 
   if (state.modo === 'api') {
@@ -2713,7 +3728,8 @@ async function guardarProducto(producto, originalSku = '') {
       await apiPost('guardarProducto', {
         producto,
         originalSku,
-        movimiento,
+        movimientos,
+        movimiento: movimientos[0] || null,
       });
     } catch (error) {
       toast('No se pudo guardar el producto', 'error', error.message);
@@ -2731,7 +3747,7 @@ async function guardarProducto(producto, originalSku = '') {
     state.datos.productos.push(producto);
   }
 
-  if (movimiento) state.datos.movimientos.unshift(movimiento);
+  movimientos.forEach((mov) => state.datos.movimientos.unshift(mov));
 
   guardarDatos();
   return true;
@@ -2747,7 +3763,8 @@ async function guardarDesdeFormulario(form) {
     modelo: fd.get('modelo'),
     costoUsd: fd.get('costoUsd'),
     precioUsd: fd.get('precioUsd'),
-    stock: fd.get('stock'),
+    stockSanMartin: fd.get('stockSanMartin'),
+    stockDoralBaralt: fd.get('stockDoralBaralt'),
     stockMinimo: fd.get('stockMinimo'),
   });
 
@@ -2758,7 +3775,8 @@ async function guardarDesdeFormulario(form) {
   if (!producto.categoria) problemas.push('La categoría es obligatoria.');
   if (numero(fd.get('precioUsd')) <= 0) problemas.push('El precio de venta debe ser mayor que cero.');
   if (numero(fd.get('costoUsd')) < 0) problemas.push('El costo no puede ser negativo.');
-  if (numero(fd.get('stock')) < 0) problemas.push('El stock no puede ser negativo.');
+  if (numero(fd.get('stockSanMartin')) < 0) problemas.push('El stock de San Martín no puede ser negativo.');
+  if (numero(fd.get('stockDoralBaralt')) < 0) problemas.push('El stock de DoralBaralt no puede ser negativo.');
   if (numero(fd.get('stockMinimo')) < 0) problemas.push('El stock mínimo no puede ser negativo.');
 
   const duplicado = state.datos.productos.find(
@@ -2798,25 +3816,35 @@ async function guardarDesdeFormulario(form) {
 /* -------------------------------------------------------------------------
    19. REABASTECER
    ------------------------------------------------------------------------- */
+function localParaReabastecer() {
+  if (state.local !== LOCAL_TODOS) return state.local;
+  return localVenta();
+}
+
 function actualizarPreviewRestock() {
   const preview = $('#restock-preview');
   const form = $('form[data-form="reabastecer"]');
   if (!preview || !form) return;
   const producto = buscarProducto(form.dataset.sku);
   if (!producto) return;
+  const local = normalizarLocalId($('#restock-local')?.value) || localParaReabastecer();
+  const stockActual = stockProducto(producto, local);
   const cantidad = Math.max(0, Math.floor(numero($('#restock-cantidad')?.value)));
-  const nuevoTotal = producto.stock + cantidad;
+  const nuevoTotal = stockActual + cantidad;
   const minimo = producto.stockMinimo;
   const cumple = nuevoTotal >= minimo;
   preview.className = `rounded-xl border px-3 py-2.5 text-xs ${cumple ? 'border-emerald-500/25 bg-emerald-500/[0.06] text-emerald-200' : 'border-amber-500/25 bg-amber-500/[0.06] text-amber-200'}`;
-  preview.innerHTML = `Stock resultante: <strong class="tabular-nums">${fmtNum(nuevoTotal)}</strong> unidades ${cumple ? '· quedarás por encima del mínimo' : `· aún por debajo del mínimo (${minimo})`}`;
+  preview.innerHTML = `Stock en ${esc(nombreLocal(local))}: <strong class="tabular-nums">${fmtNum(stockActual)}</strong> → <strong class="tabular-nums">${fmtNum(nuevoTotal)}</strong> unidades ${cumple ? '· quedarás por encima del mínimo' : `· aún por debajo del mínimo (${minimo})`}`;
 }
 
 function modalReabastecer(sku) {
   const producto = buscarProducto(sku);
   if (!producto) return;
-  const meta = estadoStock(producto);
-  const sugerido = Math.max(1, Math.ceil(producto.stockMinimo * 2 + 1 - producto.stock));
+  const local = localParaReabastecer();
+  const bloqueado = state.local !== LOCAL_TODOS;
+  const stockLocal = stockProducto(producto, local);
+  const meta = estadoStock(producto, local);
+  const sugerido = Math.max(1, Math.ceil(producto.stockMinimo * 2 + 1 - stockLocal));
 
   abrirModal(`
     <div class="flex items-start justify-between gap-3">
@@ -2826,7 +3854,7 @@ function modalReabastecer(sku) {
         </span>
         <div>
           <h2 class="font-display text-lg font-bold tracking-tight text-white">Entrada de inventario</h2>
-          <p class="mt-0.5 text-xs text-slate-500">Registra unidades recibidas de este producto.</p>
+          <p class="mt-0.5 text-xs text-slate-500">Registra unidades recibidas en <span class="font-medium text-emerald-300">${esc(nombreLocal(local))}</span>.</p>
         </div>
       </div>
       <button type="button" data-action="cerrar-modal" class="icon-btn shrink-0" aria-label="Cerrar">${icono('x', 'h-4 w-4')}</button>
@@ -2841,13 +3869,20 @@ function modalReabastecer(sku) {
         <p class="mt-0.5 text-[11px] text-slate-500">${esc(producto.sku)} · ${esc(producto.categoria)}${producto.modelo ? ' · ' + esc(producto.modelo) : ''}</p>
       </div>
       <div class="shrink-0 text-right">
-        <span class="badge ${meta.badge}"><span class="h-1.5 w-1.5 rounded-full ${meta.dot}"></span>${producto.stock} uds.</span>
-        <p class="mt-1 text-[10px] text-slate-500">mín. ${producto.stockMinimo}</p>
+        <span class="badge ${meta.badge}"><span class="h-1.5 w-1.5 rounded-full ${meta.dot}"></span>${stockLocal} uds.</span>
+        <p class="mt-1 text-[10px] text-slate-500">en ${esc(nombreLocalCorto(local))} · mín. ${producto.stockMinimo}</p>
       </div>
     </div>
 
     <form data-form="reabastecer" data-sku="${esc(producto.sku)}" class="mt-4">
       <div class="grid gap-4 sm:grid-cols-2">
+        <label class="block sm:col-span-2">
+          <span class="mb-1.5 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Local *</span>
+          <select id="restock-local" name="local" data-input="restock-local" class="field" ${bloqueado ? 'disabled' : ''}>
+            ${LOCALES.map((l) => `<option value="${l.id}" ${local === l.id ? 'selected' : ''}>${esc(l.nombre)} · ${fmtNum(stockProducto(producto, l.id))} uds.</option>`).join('')}
+          </select>
+          <p class="mt-1 text-[10px] text-slate-600">${bloqueado ? 'Estás viendo un local específico. Cambia el selector global para reabastecer el otro local.' : 'La entrada se registrará únicamente en este local.'}</p>
+        </label>
         <label class="block">
           <span class="mb-1.5 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Cantidad a ingresar *</span>
           <input type="number" id="restock-cantidad" name="cantidad" class="field tabular-nums" value="${sugerido}" min="1" step="1" inputmode="numeric" required data-autofocus />
@@ -2870,9 +3905,11 @@ function modalReabastecer(sku) {
   actualizarPreviewRestock();
 }
 
-async function reabastecerProducto(sku, cantidad, nuevoCosto) {
+async function reabastecerProducto(sku, cantidad, nuevoCosto, localParam) {
   const producto = buscarProducto(sku);
   if (!producto) return false;
+  const local = normalizarLocalId(localParam) || localParaReabastecer();
+  const keyLocal = claveStockLocal(local);
   const costoFinal = redondear(nuevoCosto === null || nuevoCosto === undefined
     ? producto.costoUsd
     : Math.max(0, nuevoCosto));
@@ -2880,6 +3917,7 @@ async function reabastecerProducto(sku, cantidad, nuevoCosto) {
   const movimiento = {
     id: uid(),
     tipo: 'entrada',
+    local,
     numero: '',
     fecha: new Date().toISOString(),
     items: [{
@@ -2906,6 +3944,7 @@ async function reabastecerProducto(sku, cantidad, nuevoCosto) {
         sku,
         cantidad,
         costoUsd: costoFinal,
+        local,
         movimiento,
       });
     } catch (error) {
@@ -2914,8 +3953,15 @@ async function reabastecerProducto(sku, cantidad, nuevoCosto) {
     }
   }
 
-  const stockServidor = Number(respuestaApi?.nuevoStock);
-  producto.stock = Number.isFinite(stockServidor) ? stockServidor : producto.stock + cantidad;
+  const smApi = Number(respuestaApi?.stockSanMartin);
+  const dbApi = Number(respuestaApi?.stockDoralBaralt);
+  if (Number.isFinite(smApi) && Number.isFinite(dbApi)) {
+    producto.stockSanMartin = smApi;
+    producto.stockDoralBaralt = dbApi;
+  } else {
+    producto[keyLocal] = Math.max(0, (Number(producto[keyLocal]) || 0) + cantidad);
+  }
+  producto.stock = (Number(producto.stockSanMartin) || 0) + (Number(producto.stockDoralBaralt) || 0);
   producto.costoUsd = costoFinal;
   state.datos.movimientos.unshift(movimiento);
 
@@ -2925,6 +3971,7 @@ async function reabastecerProducto(sku, cantidad, nuevoCosto) {
 
 async function reabastecerDesdeFormulario(form) {
   const sku = form.dataset.sku;
+  const local = normalizarLocalId($('#restock-local')?.value) || localParaReabastecer();
   const cantidad = Math.floor(numero(form.querySelector('[name="cantidad"]')?.value));
   const costoRaw = String(form.querySelector('[name="costo"]')?.value ?? '').trim();
 
@@ -2942,13 +3989,13 @@ async function reabastecerDesdeFormulario(form) {
     refrescarIconos();
   }
 
-  const exito = await reabastecerProducto(sku, cantidad, nuevoCosto);
+  const exito = await reabastecerProducto(sku, cantidad, nuevoCosto, local);
 
   if (exito) {
     const producto = buscarProducto(sku);
     cerrarModal();
     render();
-    toast('Entrada registrada', 'ok', `+${cantidad} unidades de ${producto?.nombre || sku}`);
+    toast('Entrada registrada', 'ok', `+${cantidad} unidades de ${producto?.nombre || sku} en ${nombreLocal(local)}`);
   } else if (boton) {
     boton.disabled = false;
     boton.innerHTML = htmlBoton;
@@ -2993,14 +4040,16 @@ async function eliminarProducto(sku) {
 function agregarAlCarrito(sku) {
   const producto = buscarProducto(sku);
   if (!producto) return false;
-  if (producto.stock <= 0) {
-    toast('Producto agotado', 'warn', 'Repón el stock antes de venderlo.');
+  const local = localVenta();
+  const stock = stockProducto(producto, local);
+  if (stock <= 0) {
+    toast('Producto agotado', 'warn', `No hay stock en ${nombreLocal(local)}. Repón el stock antes de venderlo.`);
     return false;
   }
   const existente = state.carrito.find((item) => item.sku === sku);
   if (existente) {
-    if (existente.cantidad >= producto.stock) {
-      toast('No hay más unidades disponibles', 'warn', `${producto.nombre} tiene ${producto.stock} en stock.`);
+    if (existente.cantidad >= stock) {
+      toast('No hay más unidades disponibles', 'warn', `${producto.nombre} tiene ${stock} en ${nombreLocal(local)}.`);
       return false;
     }
     existente.cantidad += 1;
@@ -3011,14 +4060,16 @@ function agregarAlCarrito(sku) {
 }
 
 function validarStockCarrito() {
+  const local = localVenta();
   for (const item of state.carrito) {
     const producto = buscarProducto(item.sku);
     if (!producto) continue;
-    if (producto.stock < item.cantidad) {
+    const stock = stockProducto(producto, local);
+    if (stock < item.cantidad) {
       toast(
         'Stock insuficiente',
         'error',
-        `${producto.nombre}: solo quedan ${producto.stock} unidades y el carrito tiene ${item.cantidad}.`
+        `${producto.nombre}: quedan ${stock} unidades en ${nombreLocal(local)} y el carrito tiene ${item.cantidad}.`
       );
       render();
       return false;
@@ -3036,6 +4087,7 @@ function abrirCheckout() {
   if (!validarStockCarrito()) return;
 
   const cliente = state.venta.cliente.trim() || 'Cliente general';
+  const local = localVenta();
 
   abrirModal(`
     <div class="flex items-start justify-between gap-3">
@@ -3060,6 +4112,7 @@ function abrirCheckout() {
     </div>
 
     <div class="mt-3 space-y-1.5 text-xs text-slate-500">
+      <div class="flex items-center justify-between"><span>Local de venta</span><span class="text-emerald-300">${esc(nombreLocal(local))}</span></div>
       <div class="flex items-center justify-between"><span>Cliente</span><span class="text-slate-300">${esc(cliente)}</span></div>
       <div class="flex items-center justify-between"><span>Método de pago</span><span class="text-slate-300">${esc(state.venta.metodo)}</span></div>
       <div class="flex items-center justify-between"><span>Artículos</span><span class="text-slate-300">${totales.unidades}</span></div>
@@ -3081,7 +4134,7 @@ function abrirCheckout() {
 
     <p class="mt-4 flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-500">
       ${icono('info', 'mt-0.5 h-3.5 w-3.5 shrink-0')}
-      Al confirmar se descontará el stock de cada producto y se generará un comprobante de venta.
+      Al confirmar se descontará el stock de <span class="font-medium text-slate-300">${esc(nombreLocal(local))}</span> y se generará un comprobante de venta.
     </p>
 
     <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -3116,9 +4169,11 @@ async function procesarVenta() {
     refrescarIconos();
   }
 
+  const local = localVenta();
   const venta = {
     id: uid(),
     tipo: 'venta',
+    local: local,
     numero: siguienteNumeroVenta(),
     fecha: new Date().toISOString(),
     items: totales.items.map(({ producto, cantidad }) => ({
@@ -3147,16 +4202,26 @@ async function procesarVenta() {
     const stocksApi = {};
     if (respuestaApi && respuestaApi.stocks && typeof respuestaApi.stocks === 'object') {
       Object.keys(respuestaApi.stocks).forEach((skuApi) => {
-        const n = Number(respuestaApi.stocks[skuApi]);
-        if (Number.isFinite(n)) stocksApi[normalizar(skuApi)] = n;
+        const raw = respuestaApi.stocks[skuApi];
+        if (!raw || typeof raw !== 'object') return;
+        const stockSanMartin = Number(raw.stockSanMartin);
+        const stockDoralBaralt = Number(raw.stockDoralBaralt);
+        if (Number.isFinite(stockSanMartin) && Number.isFinite(stockDoralBaralt)) {
+          stocksApi[normalizar(skuApi)] = { stockSanMartin, stockDoralBaralt };
+        }
       });
     }
 
     totales.items.forEach(({ producto, cantidad }) => {
       const stockServidor = stocksApi[normalizar(producto.sku)];
-      producto.stock = Number.isFinite(stockServidor)
-        ? stockServidor
-        : Math.max(0, producto.stock - cantidad);
+      if (stockServidor) {
+        producto.stockSanMartin = stockServidor.stockSanMartin;
+        producto.stockDoralBaralt = stockServidor.stockDoralBaralt;
+      } else {
+        const key = claveStockLocal(local);
+        producto[key] = Math.max(0, (Number(producto[key]) || 0) - cantidad);
+      }
+      producto.stock = (Number(producto.stockSanMartin) || 0) + (Number(producto.stockDoralBaralt) || 0);
     });
     state.datos.movimientos.unshift(venta);
     guardarDatos();
@@ -3168,7 +4233,7 @@ async function procesarVenta() {
     cerrarModal();
     render();
     mostrarTicket(venta);
-    toast('Venta registrada correctamente', 'ok', `${venta.numero} · ${fmtUsd(venta.total)}`);
+    toast('Venta registrada correctamente', 'ok', `${venta.numero} · ${nombreLocal(local)} · ${fmtUsd(venta.total)}`);
   } catch (error) {
     console.error('Error al registrar la venta:', error);
     toast('No se pudo registrar la venta', 'error', error.message);
@@ -3213,6 +4278,7 @@ function mostrarTicket(venta) {
         </div>
         <hr />
         <div class="space-y-0.5 text-[10px]">
+          <div class="flex justify-between gap-3"><span>Local</span><span class="text-right font-semibold">${esc(nombreLocal(venta.local, 'Sin local'))}</span></div>
           <div class="flex justify-between gap-3"><span>Cliente</span><span class="text-right font-semibold">${esc(venta.cliente)}</span></div>
           <div class="flex justify-between gap-3"><span>Pago</span><span class="text-right">${esc(venta.metodoPago)}</span></div>
         </div>
@@ -3267,7 +4333,8 @@ function exportarCSV() {
   const escaparCSV = (valor) => `"${String(valor ?? '').replace(/"/g, '""')}"`;
   const encabezados = [
     'SKU', 'Nombre', 'Categoría', 'Modelo', 'Costo USD', 'Precio USD',
-    'Stock', 'Stock mínimo', 'Estado', 'Valor a costo USD', 'Margen %',
+    'Stock San Martín', 'Stock DoralBaralt', 'Stock total', 'Stock mínimo',
+    'Estado (total)', 'Valor a costo USD', 'Margen %',
   ];
   const filas = [...state.datos.productos]
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
@@ -3275,6 +4342,9 @@ function exportarCSV() {
       const margen = p.precioUsd > 0
         ? redondear(((p.precioUsd - p.costoUsd) / p.precioUsd) * 100)
         : 0;
+      const stockSanMartin = stockProducto(p, 'SanMartin');
+      const stockDoralBaralt = stockProducto(p, 'DoralBaralt');
+      const stockTotal = stockSanMartin + stockDoralBaralt;
       return [
         p.sku,
         p.nombre,
@@ -3282,10 +4352,12 @@ function exportarCSV() {
         p.modelo,
         p.costoUsd.toFixed(2).replace('.', ','),
         p.precioUsd.toFixed(2).replace('.', ','),
-        p.stock,
+        stockSanMartin,
+        stockDoralBaralt,
+        stockTotal,
         p.stockMinimo,
-        estadoStock(p).etiqueta,
-        (p.costoUsd * p.stock).toFixed(2).replace('.', ','),
+        estadoStock(p, LOCAL_TODOS).etiqueta,
+        (p.costoUsd * stockTotal).toFixed(2).replace('.', ','),
         String(margen).replace('.', ','),
       ];
     });
@@ -3300,10 +4372,11 @@ function exportarCSV() {
 function exportarJSON() {
   const respaldo = {
     app: 'Eduardo Inventario',
-    version: 1,
+    version: 2,
     exportadoEn: new Date().toISOString(),
     productos: state.datos.productos,
     movimientos: state.datos.movimientos,
+    servicios: state.datos.servicios,
     config: state.datos.config,
   };
   const fecha = new Date().toISOString().slice(0, 10);
@@ -3353,9 +4426,29 @@ async function importarArchivo(archivo) {
     ? datos.movimientos.map(normalizarMovimiento)
     : [];
 
+  const servicios = [];
+  const idsServicios = new Set();
+  let maxServicio = 0;
+  const serviciosBrutos = Array.isArray(datos.servicios) ? datos.servicios : [];
+  serviciosBrutos.forEach((bruto) => {
+    const s = normalizarServicio(bruto);
+    const m = s.id.match(/^SRV-(\d+)$/i);
+    if (m) maxServicio = Math.max(maxServicio, Number(m[1]));
+  });
+  serviciosBrutos.forEach((bruto) => {
+    const s = normalizarServicio(bruto);
+    if (!s.cliente && !s.telefonoEquipo) return;
+    if (!s.id || idsServicios.has(s.id)) {
+      maxServicio += 1;
+      s.id = 'SRV-' + String(maxServicio).padStart(4, '0');
+    }
+    idsServicios.add(s.id);
+    servicios.push(s);
+  });
+
   const confirmado = await pedirConfirmacion({
     titulo: 'Importar respaldo',
-    mensaje: `Se reemplazarán los ${state.datos.productos.length} productos actuales por <strong class="text-slate-200">${productos.length} productos</strong> y ${movimientos.length} movimientos del archivo. Esta acción no se puede deshacer.`,
+    mensaje: `Se reemplazarán los ${state.datos.productos.length} productos actuales por <strong class="text-slate-200">${productos.length} productos</strong>, ${movimientos.length} movimientos y ${servicios.length} servicios del archivo. Esta acción no se puede deshacer.`,
     confirmar: 'Importar y reemplazar',
     peligro: true,
   });
@@ -3363,9 +4456,12 @@ async function importarArchivo(archivo) {
 
   state.datos.productos = productos;
   state.datos.movimientos = movimientos;
+  state.datos.servicios = servicios;
   if (datos.config && typeof datos.config === 'object') {
     const actual = state.datos.config;
     const importada = datos.config;
+    const localImportado = normalizarLocalId(importada.local);
+    const ventaLocalImportado = normalizarLocalId(importada.ventaLocal);
     state.datos.config = {
       negocio: String(importada.negocio ?? actual.negocio).trim().slice(0, 40) || actual.negocio,
       telefono: String(importada.telefono ?? actual.telefono).trim().slice(0, 30),
@@ -3375,6 +4471,10 @@ async function importarArchivo(archivo) {
       porPagina: [5, 10, 20, 50].includes(Number(importada.porPagina))
         ? Number(importada.porPagina)
         : actual.porPagina,
+      local: localImportado || actual.local,
+      ventaLocal: ventaLocalImportado && ventaLocalImportado !== LOCAL_TODOS
+        ? ventaLocalImportado
+        : actual.ventaLocal,
     };
   }
   state.carrito = [];
@@ -3382,10 +4482,14 @@ async function importarArchivo(archivo) {
   state.venta.cliente = '';
   state.filtros.pagina = 1;
   state.movPagina = 1;
+  state.servPagina = 1;
+  state.servFiltro = 'todos';
+  state.servBusqueda = '';
   state.origenDatos = 'demo';
+  sincronizarLocalDesdeConfig();
   guardarDatos();
   render();
-  toast('Respaldo importado', 'ok', `${productos.length} productos y ${movimientos.length} movimientos restaurados.`);
+  toast('Respaldo importado', 'ok', `${productos.length} productos, ${movimientos.length} movimientos y ${servicios.length} servicios restaurados.`);
 }
 
 function guardarConfig(form) {
@@ -3402,6 +4506,8 @@ function guardarConfig(form) {
     telefono: String(fd.get('telefono') || '').trim(),
     tasa: Math.max(0, numero(fd.get('tasa'))),
     porPagina: [5, 10, 20, 50].includes(porPagina) ? porPagina : 10,
+    local: state.local,
+    ventaLocal: state.venta.local,
   };
   guardarDatos();
   render();
@@ -3427,7 +4533,7 @@ async function restaurarDemo() {
   }
   const confirmado = await pedirConfirmacion({
     titulo: 'Restaurar datos demo',
-    mensaje: 'Se reemplazarán todos los productos y movimientos actuales por los datos de demostración. Tu configuración del negocio se conservará.',
+    mensaje: 'Se reemplazarán todos los productos, movimientos y servicios actuales por los datos de demostración. Tu configuración del negocio se conservará.',
     confirmar: 'Restaurar demo',
     peligro: true,
   });
@@ -3441,7 +4547,11 @@ async function restaurarDemo() {
   state.venta.cliente = '';
   state.filtros.pagina = 1;
   state.movPagina = 1;
+  state.servPagina = 1;
+  state.servFiltro = 'todos';
+  state.servBusqueda = '';
   state.origenDatos = 'demo';
+  sincronizarLocalDesdeConfig();
   guardarDatos();
   render();
   toast('Datos demo restaurados', 'ok');
@@ -3453,8 +4563,8 @@ async function borrarTodo() {
     return;
   }
   const confirmado = await pedirConfirmacion({
-    titulo: 'Borrar inventario y movimientos',
-    mensaje: 'Se eliminarán todos los productos y movimientos de este dispositivo. La configuración del negocio se mantendrá. Exporta un respaldo antes de continuar.',
+    titulo: 'Borrar inventario, movimientos y servicios',
+    mensaje: 'Se eliminarán todos los productos, movimientos y servicios técnicos de este dispositivo. La configuración del negocio se mantendrá. Exporta un respaldo antes de continuar.',
     confirmar: 'Borrar todo',
     peligro: true,
   });
@@ -3462,6 +4572,7 @@ async function borrarTodo() {
 
   state.datos.productos = [];
   state.datos.movimientos = [];
+  state.datos.servicios = [];
   state.carrito = [];
   state.venta.descuento = 0;
   state.venta.cliente = '';
@@ -3472,11 +4583,15 @@ async function borrarTodo() {
     orden: 'nombre-asc',
     pagina: 1,
   };
+  state.movFiltro = 'todos';
   state.movPagina = 1;
+  state.servFiltro = 'todos';
+  state.servBusqueda = '';
+  state.servPagina = 1;
   state.origenDatos = 'demo';
   guardarDatos();
   render();
-  toast('Datos eliminados', 'ok', 'El inventario quedó vacío.');
+  toast('Datos eliminados', 'ok', 'El inventario, los movimientos y los servicios quedaron vacíos.');
 }
 
 /* -------------------------------------------------------------------------
@@ -3506,6 +4621,57 @@ function cerrarSidebar() {
   const modal = $('#modal-root');
   if (!modal || !modal.innerHTML.trim()) {
     document.body.classList.remove('overflow-hidden');
+  }
+}
+
+function cambiarLocalGlobal(valor) {
+  const nuevo = normalizarLocalId(valor) || LOCAL_TODOS;
+  if (nuevo === state.local) return;
+
+  const ventaAntes = localVenta();
+  state.local = nuevo;
+  if (nuevo !== LOCAL_TODOS) state.venta.local = nuevo;
+  const ventaDespues = localVenta();
+
+  let carritoVaciado = false;
+  if (ventaAntes !== ventaDespues && state.carrito.length) {
+    state.carrito = [];
+    state.venta.descuento = 0;
+    carritoVaciado = true;
+  }
+
+  state.datos.config.local = state.local;
+  state.datos.config.ventaLocal = state.venta.local;
+  state.filtros.pagina = 1;
+  state.movPagina = 1;
+  state.servPagina = 1;
+
+  guardarDatos();
+  render();
+
+  if (carritoVaciado) {
+    toast('Carrito vaciado', 'info', `Ahora vendes en ${nombreLocal(state.venta.local)}.`);
+  }
+}
+
+function cambiarLocalVenta(valor) {
+  if (state.local !== LOCAL_TODOS) return;
+  const nuevo = normalizarLocalId(valor);
+  if (!nuevo || nuevo === LOCAL_TODOS || nuevo === state.venta.local) return;
+
+  const carritoVaciado = state.carrito.length > 0;
+  state.venta.local = nuevo;
+  if (carritoVaciado) {
+    state.carrito = [];
+    state.venta.descuento = 0;
+  }
+  state.datos.config.ventaLocal = nuevo;
+
+  guardarDatos();
+  render();
+
+  if (carritoVaciado) {
+    toast('Carrito vaciado', 'info', `Ahora vendes en ${nombreLocal(nuevo)}.`);
   }
 }
 
@@ -3584,10 +4750,28 @@ async function manejarClick(evento) {
       state.movPagina = 1;
       render();
       break;
+    case 'filtrar-servicio':
+      state.servFiltro = objetivo.dataset.estado || 'todos';
+      state.servPagina = 1;
+      render();
+      break;
+    case 'limpiar-busqueda-servicio':
+      state.servBusqueda = '';
+      state.servPagina = 1;
+      render();
+      $('[data-input="buscar-servicio"]')?.focus();
+      break;
+    case 'limpiar-filtros-servicio':
+      state.servBusqueda = '';
+      state.servFiltro = 'todos';
+      state.servPagina = 1;
+      render();
+      break;
     case 'pagina': {
       const destino = objetivo.dataset.destino;
       const numeroPagina = Math.max(1, Number.parseInt(objetivo.dataset.pagina, 10) || 1);
       if (destino === 'movimientos') state.movPagina = numeroPagina;
+      else if (destino === 'servicios') state.servPagina = numeroPagina;
       else state.filtros.pagina = numeroPagina;
       render();
       break;
@@ -3604,6 +4788,19 @@ async function manejarClick(evento) {
     case 'reabastecer':
       if (sku) modalReabastecer(sku);
       break;
+    case 'nuevo-servicio':
+      modalServicio();
+      break;
+    case 'editar-servicio': {
+      const idServicio = objetivo.dataset.id;
+      if (idServicio) modalServicio(idServicio);
+      break;
+    }
+    case 'eliminar-servicio': {
+      const idServicio = objetivo.dataset.id;
+      if (idServicio) await eliminarServicio(idServicio);
+      break;
+    }
     case 'generar-sku': {
       const categoria = String($('#prod-categoria')?.value || 'Otros');
       const inputSku = $('#prod-sku');
@@ -3713,6 +4910,11 @@ function manejarInput(evento) {
       state.venta.busqueda = objetivo.value;
       render();
       break;
+    case 'buscar-servicio':
+      state.servBusqueda = objetivo.value;
+      state.servPagina = 1;
+      render();
+      break;
     case 'descuento':
       state.venta.descuento = Math.max(0, numero(objetivo.value));
       actualizarResumenCarrito();
@@ -3727,12 +4929,15 @@ function manejarInput(evento) {
   if (objetivo.id === 'prod-costo' || objetivo.id === 'prod-precio') {
     actualizarPreviewMargen();
   }
+  if (objetivo.id === 'prod-stock-sm' || objetivo.id === 'prod-stock-db') {
+    actualizarPreviewStockTotal();
+  }
   if (objetivo.id === 'restock-cantidad' || objetivo.id === 'restock-costo') {
     actualizarPreviewRestock();
   }
 }
 
-function manejarChange(evento) {
+async function manejarChange(evento) {
   const objetivo = evento.target;
   const clave = objetivo?.dataset?.input;
 
@@ -3755,6 +4960,21 @@ function manejarChange(evento) {
     case 'metodo-venta':
       state.venta.metodo = objetivo.value;
       break;
+    case 'local-global':
+      cambiarLocalGlobal(objetivo.value);
+      break;
+    case 'local-venta':
+      cambiarLocalVenta(objetivo.value);
+      break;
+    case 'servicio-tipo':
+      actualizarDetalleServicio();
+      break;
+    case 'servicio-estado':
+      await cambiarEstadoServicio(objetivo.dataset.id, objetivo.value);
+      break;
+    case 'restock-local':
+      actualizarPreviewRestock();
+      break;
     default:
       break;
   }
@@ -3773,6 +4993,7 @@ async function manejarSubmit(evento) {
   const tipo = form.dataset.form;
   if (tipo === 'producto') await guardarDesdeFormulario(form);
   else if (tipo === 'reabastecer') await reabastecerDesdeFormulario(form);
+  else if (tipo === 'servicio') await guardarServicioDesdeFormulario(form);
   else if (tipo === 'config') guardarConfig(form);
 }
 

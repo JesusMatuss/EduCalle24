@@ -1,15 +1,17 @@
 # Eduardo Inventario
 
-SPA de inventario y punto de venta para una tienda de celulares y accesorios. Funciona sin frameworks ni compilación, con Tailwind CSS y Lucide por CDN, y está conectada a **Google Apps Script**.
+SPA de inventario, punto de venta y servicios técnicos para **Eduardo Store**. Funciona sin frameworks ni compilación, con Tailwind CSS y Lucide por CDN, y está conectada a **Google Apps Script**. Gestiona dos locales con stock separado: **Local San Martín** y **Local DoralBaralt**.
 
 ## Características
 
-- **Panel de control** con ventas del día, ingresos de 7 días, valor del inventario, margen potencial y alertas.
-- **Inventario** con búsqueda, filtros por categoría/estado, orden, paginación, edición, eliminación y exportación CSV.
-- **Punto de venta** con catálogo, carrito, descuentos, métodos de pago, control de stock y comprobante imprimible.
-- **Movimientos** de ventas, entradas, ajustes y creaciones, leídos desde la hoja.
-- **Stock crítico** con alertas de productos agotados o bajo el mínimo y reabastecimiento rápido.
-- **Ajustes** del negocio, tasa Bs/USD, respaldo JSON e importación.
+- **Selector global de local** en el encabezado: `Todos`, `Local San Martín`, `Local DoralBaralt`. Filtra panel, inventario, punto de venta, movimientos y servicios.
+- **Panel de control** con ventas del día, ingresos de 7 días, valor del inventario, margen potencial, alertas y resumen de servicios técnicos del local activo.
+- **Inventario** con stock independiente por local, búsqueda, filtros, orden, paginación, edición, eliminación y exportación CSV con columnas por local.
+- **Punto de venta** con catálogo, carrito, descuentos, métodos de pago, control de stock por local y comprobante imprimible. Si el local global es `Todos`, se elige el local de venta en “Vender en”.
+- **Servicios técnicos** con alta, edición, eliminación, cambio rápido de estado, filtros, búsqueda, paginación y enlace directo a WhatsApp del cliente.
+- **Movimientos** de ventas, entradas, ajustes y creaciones, con la columna `Local` y filtro por local.
+- **Stock crítico** con alertas calculadas según el stock del local activo y reabastecimiento por local.
+- **Ajustes** del negocio, tasa Bs/USD, respaldo JSON (productos, movimientos, servicios y configuración) e importación.
 - **Modo demo** con datos realistas guardados en `localStorage` cuando `API_URL` está vacía.
 - Diseño oscuro responsive con acento esmeralda, accesible y con atajos de teclado.
 - Toda la interfaz está en español.
@@ -18,8 +20,8 @@ SPA de inventario y punto de venta para una tienda de celulares y accesorios. Fu
 
 ```text
 index.html                    Estructura, Tailwind CDN, Lucide y estilos.
-app.js                        Estado, vistas, carrito y capa API.
-google-apps-script/Code.gs    Backend de Apps Script (v2) para pegar en tu hoja.
+app.js                        Estado, vistas, carrito, servicios y capa API.
+google-apps-script/Code.gs    Backend de Apps Script (v3) para pegar en tu hoja.
 README.md                     Documentación y contrato de la API.
 ```
 
@@ -41,35 +43,37 @@ La app ya apunta a tu implementación:
 const API_URL = 'https://script.google.com/macros/s/AKfycbyeP_6KXkTbdYTlarAMS7RnozvBe6h768SxopeJCklD1FfIpnN36rKAeX3uoRdFVeOMvw/exec';
 ```
 
-## Importante: actualiza Code.gs y vuelve a implementar
+## Importante: actualiza Code.gs (v3) y vuelve a implementar
 
-La implementación anterior devolvía las filas de la hoja desplazadas: los SKU llegaban vacíos, las filas de resumen se mezclaban con los productos y no se leían `Stock_Actual` ni `Stock_Minimo`. Por eso, mientras no se actualice, la app muestra un aviso de configuración en lugar de datos incorrectos.
-
-La solución está en **`google-apps-script/Code.gs`**:
+El frontend usa funciones del backend **v3** (stock separado por local y hoja `Servicios_Tecnicos`). Si la implementación publicada sigue en v2, la app no verá el stock por local ni los servicios y algunas acciones devolverán `Acción no reconocida`.
 
 1. Abre tu hoja de cálculo → **Extensiones → Apps Script**.
-2. Reemplaza todo el contenido de `Code.gs` por el archivo del proyecto.
+2. Reemplaza todo el contenido de `Code.gs` por el archivo `google-apps-script/Code.gs` del proyecto.
 3. Ve a **Implementar → Administrar implementaciones → Editar**.
 4. En versión elige **Nueva versión** y vuelve a implementar.
 5. Ejecuta como **tú** y permite acceso a **Cualquier persona**.
 6. Copia la nueva URL `/exec`. Si cambió, actualízala en `API_URL` dentro de `app.js`.
-7. Recarga la app. Debe aparecer **API conectada** y tus 10 productos reales.
+7. Recarga la app. Debe aparecer **API conectada** y tus productos con el stock migrado.
 
-La nueva implementación:
+La implementación v3:
 
 - Detecta la fila de encabezados y las columnas **por nombre**, sin importar si hay una columna vacía a la izquierda, filas de resumen arriba o columnas extra como `Precio_Bs`.
 - Ignora filas de resumen, encabezados repetidos y filas sin SKU.
-- Lee `Inventario` y `Movimientos`.
-- Añade automáticamente columnas de historial a `Movimientos` la primera vez que registra un movimiento (`Grupo`, `Numero`, `Cliente`, `MetodoPago`, `Descuento`, `Ganancia`, `Costo_Unitario`). Tus columnas y datos existentes se conservan.
+- Lee `Inventario`, `Movimientos` y `Servicios_Tecnicos`.
+- Agrega automáticamente `Stock_SanMartin` y `Stock_DoralBaralt` a `Inventario` la primera vez que lee productos. El stock existente de `Stock_Actual` se asigna a **San Martín** y **DoralBaralt** queda en `0`; luego puedes redistribuirlo editando cada producto.
+- Mantiene `Stock_Actual` como el total (`Stock_SanMartin + Stock_DoralBaralt`).
+- Agrega automáticamente la columna `Local` y las columnas de historial a `Movimientos` (`Grupo`, `Numero`, `Cliente`, `MetodoPago`, `Descuento`, `Ganancia`, `Costo_Unitario`). Tus columnas y datos existentes se conservan.
+- Crea la hoja `Servicios_Tecnicos` con sus encabezados si no existe.
 - Mantiene compatibilidad con las acciones antiguas `movimiento`, `crear_producto` y `editar_producto`.
 - Agrupa las ventas de varios artículos para que el historial las muestre como una sola venta.
 
 ## Estructura de la hoja
 
-La app usa estas dos pestañas:
+La app usa estas tres pestañas:
 
 - **`Inventario`**
 - **`Movimientos`**
+- **`Servicios_Tecnicos`**
 
 ### Inventario
 
@@ -80,11 +84,13 @@ La fila de encabezados puede estar en cualquier fila (por ejemplo, debajo de un 
 | `ID_SKU` | Sí | Identificador único del producto. |
 | `Producto` | Sí | Nombre visible. |
 | `Precio_Venta_USD` | Sí | Precio de venta en dólares. |
-| `Stock_Actual` | Sí | Existencias actuales. |
+| `Stock_Actual` | Sí | Existencias totales (`Stock_SanMartin + Stock_DoralBaralt`). |
 | `Categoría` | No | Filtros y gráficos; por defecto `Otros`. |
 | `Marca_Modelo` | No | Compatibilidad o modelo. |
 | `Costo_USD` | No | Costo para calcular ganancias. |
-| `Stock_Minimo` | No | Umbral de alerta; por defecto `0`. |
+| `Stock_Minimo` | No | Umbral de alerta por local; por defecto `0`. |
+| `Stock_SanMartin` | No | Se agrega automáticamente. Stock del Local San Martín. |
+| `Stock_DoralBaralt` | No | Se agrega automáticamente. Stock del Local DoralBaralt. |
 
 Columnas adicionales, como `Precio_Bs` o campos propios, se ignoran para la lectura. Al crear un producto desde el dashboard, esas columnas extra quedan vacías en la fila nueva; si usas fórmulas, puedes arrastrarlas o usar `ARRAYFORMULA`. Los datos existentes no se modifican.
 
@@ -100,10 +106,33 @@ Encabezados base:
 | `Cantidad` | Unidades del movimiento. En ajustes nuevos es el delta con signo. |
 | `Total_USD` | Importe del artículo. En ventas es el subtotal antes del descuento. |
 | `Nota` | Detalle libre. |
+| `Local` | `SanMartin` o `DoralBaralt`. Se agrega automáticamente si no existe. |
 
-La API agrega, si no existen, las columnas `Grupo`, `Numero`, `Cliente`, `MetodoPago`, `Descuento`, `Ganancia` y `Costo_Unitario`. `Grupo` permite reconstruir una venta con varios artículos en una sola tarjeta del historial.
+La API agrega, si no existen, las columnas `Local`, `Grupo`, `Numero`, `Cliente`, `MetodoPago`, `Descuento`, `Ganancia` y `Costo_Unitario`. `Grupo` permite reconstruir una venta con varios artículos en una sola tarjeta del historial.
 
-> Las filas antiguas que no tengan `Grupo` se muestran como movimientos individuales. Es esperable: no hay forma de reconstruir el agrupamiento anterior.
+> Las filas antiguas sin `Local` o sin `Grupo` se muestran como movimientos individuales en `Todos`. Los movimientos sin local no aparecen al filtrar por un local específico porque no hay forma de inferirlo. Es esperable.
+
+### Servicios_Tecnicos
+
+La hoja se crea automáticamente con estos encabezados:
+
+| Columna | Uso |
+| --- | --- |
+| `ID` | Identificador `SRV-0001`, `SRV-0002`, etc. |
+| `Fecha` | Fecha de recepción del equipo. |
+| `Local` | `SanMartin` o `DoralBaralt`. |
+| `Cliente` | Nombre del cliente. |
+| `Numero_Cliente` | WhatsApp/teléfono del cliente. |
+| `Telefono_Equipo` | Modelo o descripción del equipo recibido. |
+| `Servicio` | Una de las 6 opciones del taller. |
+| `Detalle_Extra` | Solo se usa cuando el servicio es `Otro servicio`. |
+| `Precio_USD` | Precio del servicio en dólares. |
+| `Estado` | `Pendiente`, `Listo` o `Entregado`. |
+| `Fecha_Entrega` | Se completa al pasar a `Entregado`. |
+
+Opciones de servicio: `Cambio de pantalla`, `Reparación puerto de carga`, `Vidrio Templado`, `Reparación de flex`, `Revisión` y `Otro servicio`.
+
+Los ingresos por servicios técnicos se calculan como la suma de `Precio_USD` de los servicios con estado **Entregado** del local activo. Se muestran como resumen separado (panel y vista de servicios), sin mezclarse con las ventas de productos.
 
 ## Contrato de la API
 
@@ -111,9 +140,10 @@ La API agrega, si no existen, las columnas `Grupo`, `Numero`, `Cliente`, `Metodo
 
 | Acción | URL | Respuesta |
 | --- | --- | --- |
-| Productos | `?action=productos` | `{ "ok": true, "productos": [...] }` |
-| Movimientos | `?action=movimientos` | `{ "ok": true, "movimientos": [...] }` |
-| Estado | `?action=ping` | `{ "ok": true, "version": 2 }` |
+| Productos | `?action=productos` | `{ "ok": true, "version": 3, "productos": [...] }` |
+| Movimientos | `?action=movimientos` | `{ "ok": true, "version": 3, "movimientos": [...] }` |
+| Servicios | `?action=servicios` | `{ "ok": true, "version": 3, "servicios": [...] }` |
+| Estado | `?action=ping` | `{ "ok": true, "version": 3 }` |
 
 Si `ok` es `false`, incluye `error`:
 
@@ -125,18 +155,27 @@ Si `ok` es `false`, incluye `error`:
 
 | Acción | Cuerpo | Responsabilidad del backend |
 | --- | --- | --- |
-| `guardarProducto` | `{ action, producto, originalSku, movimiento }` | Crear o actualizar. `originalSku` va vacío al crear y contiene el SKU anterior al editar; permite cambiar el SKU. Anexa el movimiento si llega. |
+| `guardarProducto` | `{ action, producto, originalSku, movimientos, movimiento }` | Crear o actualizar con stock por local. `originalSku` va vacío al crear y contiene el SKU anterior al editar; permite cambiar el SKU. Anexa los movimientos de ajuste/creación si llegan. |
 | `eliminarProducto` | `{ action, sku }` | Eliminar la fila del producto. |
-| `reabastecer` | `{ action, sku, cantidad, costoUsd, movimiento }` | Sumar stock, actualizar costo y anexar la entrada. |
-| `registrarVenta` | `{ action, venta }` | Validar stock, descontar todo y guardar la venta agrupada. Devuelve `stocks`. |
+| `reabastecer` | `{ action, sku, cantidad, costoUsd, local, movimiento }` | Sumar stock solo al local indicado, actualizar `Stock_Actual`, actualizar costo y anexar la entrada con `Local`. |
+| `registrarVenta` | `{ action, venta }` | Validar stock del local de la venta, descontar solo ese local, actualizar el total y guardar la venta agrupada con `Local`. Devuelve `stocks`. |
+| `guardarServicio` | `{ action, servicio }` | Crear (sin `id`) o actualizar un servicio técnico. Devuelve `{ ok: true, creado, servicio }`. |
+| `eliminarServicio` | `{ action, id }` | Eliminar un servicio por su `ID`. |
 
-Todas las mutaciones exitosas responden `{ "ok": true }`. `registrarVenta` además devuelve el stock resultante:
+Todas las mutaciones exitosas responden `{ "ok": true }`. `registrarVenta` además devuelve el stock resultante por SKU y local:
 
 ```json
-{ "ok": true, "stocks": { "ACC-001": 8 }, "total": 120 }
+{
+  "ok": true,
+  "local": "DoralBaralt",
+  "stocks": {
+    "ACC-001": { "stockSanMartin": 10, "stockDoralBaralt": 7, "stock": 17 }
+  },
+  "total": 120
+}
 ```
 
-Acciones antiguas compatibles: `movimiento`, `crear_producto`, `editar_producto`.
+Acciones antiguas compatibles: `movimiento`, `crear_producto`, `editar_producto`. En clientes antiguos, si un producto no envía `stockSanMartin`/`stockDoralBaralt`, el stock recibido se asigna a San Martín.
 
 > El frontend envía los `POST` con `Content-Type: text/plain;charset=utf-8` para evitar el preflight CORS que Apps Script no gestiona bien. El backend lee el cuerpo con `JSON.parse(e.postData.contents)`.
 
@@ -151,6 +190,8 @@ Acciones antiguas compatibles: `movimiento`, `crear_producto`, `editar_producto`
   "costoUsd": 2.5,
   "precioUsd": 8,
   "stock": 15,
+  "stockSanMartin": 9,
+  "stockDoralBaralt": 6,
   "stockMinimo": 5
 }
 ```
@@ -161,6 +202,7 @@ Acciones antiguas compatibles: `movimiento`, `crear_producto`, `editar_producto`
 {
   "id": "uuid",
   "tipo": "venta",
+  "local": "DoralBaralt",
   "numero": "VTA-0018",
   "fecha": "2026-11-26T15:49:00.000Z",
   "items": [
@@ -185,6 +227,26 @@ Acciones antiguas compatibles: `movimiento`, `crear_producto`, `editar_producto`
 
 Tipos válidos: `venta`, `entrada`, `ajuste`, `creacion`.
 
+### Objeto Servicio
+
+```json
+{
+  "id": "SRV-0001",
+  "fecha": "2026-12-18T15:49:00.000Z",
+  "local": "SanMartin",
+  "cliente": "Toño el amable",
+  "numeroCliente": "04142302881",
+  "telefonoEquipo": "Tecno Spark 8C",
+  "servicio": "Cambio de pantalla",
+  "detalleExtra": "",
+  "precioUsd": 35,
+  "estado": "Pendiente",
+  "fechaEntrega": ""
+}
+```
+
+Estados válidos: `Pendiente`, `Listo`, `Entregado`.
+
 ## Modo demo
 
 La app usa la API porque `API_URL` está configurada. Para trabajar sin conexión o probar la interfaz con datos de ejemplo, deja la constante vacía:
@@ -193,33 +255,42 @@ La app usa la API porque `API_URL` está configurada. Para trabajar sin conexió
 const API_URL = '';
 ```
 
-En modo demo se cargan **27 productos** y un historial de ejemplo. Los datos se guardan en:
+En modo demo se cargan **27 productos** (con stock dividido entre ambos locales), un historial de ejemplo y **6 servicios técnicos**. Los datos se guardan en:
 
 - `eduardo_inventario_productos_v1`
 - `eduardo_inventario_movimientos_v1`
+- `eduardo_inventario_servicios_v1`
 - `eduardo_inventario_config_v1`
 - `eduardo_inventario_origen_v1`
 
-Puedes restaurar la demo o borrar inventario y movimientos desde **Ajustes → Respaldo y datos**.
+La configuración guarda también el local activo (`local`) y el local de venta (`ventaLocal`). Puedes restaurar la demo o borrar inventario, movimientos y servicios desde **Ajustes → Respaldo y datos**.
 
 ## Persistencia y errores
 
-- **Modo API**: productos y movimientos se leen del servidor. La configuración visual (nombre, teléfono, tasa, paginación) se guarda localmente.
-- Se mantiene una **caché local** de los últimos datos cargados desde la API. Si el endpoint falla, la app muestra esa copia con un aviso y permite reintentar. Nunca mezcla datos demo con datos de la API.
+- **Modo API**: productos, movimientos y servicios se leen del servidor. La configuración visual (nombre, teléfono, tasa, paginación, local activo) se guarda localmente.
+- Se mantiene una **caché local** de los últimos datos cargados desde la API (incluidos servicios). Si el endpoint falla, la app muestra esa copia con un aviso y permite reintentar. Nunca mezcla datos demo con datos de la API.
 - Si la API devuelve filas sin SKU válido, la app muestra un error de configuración en lugar de inventario incorrecto.
 - Si una mutación falla, el backend revierte el stock cuando corresponde y la app no actualiza su estado local.
 - Las ventas guardan el costo unitario del momento para que las ganancias históricas no cambien al actualizar el costo.
+- Cambiar el local global o el local de venta cuando hay artículos en el carrito lo vacía para evitar vender stock del local equivocado.
+
+## Respaldo JSON
+
+El respaldo exporta la versión 2 del formato e incluye `productos`, `movimientos`, `servicios` y `config`. Al importar un respaldo antiguo sin `servicios`, la app lo carga con una lista vacía; los productos antiguos sin stock por local asignan todo su stock a San Martín.
 
 ## Solución de problemas
 
 **La app dice “Sin conexión” o “Ningún producto tiene un SKU válido”.**
-Actualiza `Code.gs` con la versión del proyecto, publica una nueva versión y recarga. Verifica que la hoja se llame `Inventario` y que existan los encabezados `ID_SKU`, `Producto`, `Precio_Venta_USD` y `Stock_Actual`.
+Actualiza `Code.gs` con la versión v3 del proyecto, publica una nueva versión y recarga. Verifica que la hoja se llame `Inventario` y que existan los encabezados `ID_SKU`, `Producto`, `Precio_Venta_USD` y `Stock_Actual`.
 
-**La API responde `Acción no reconocida`.**
-La implementación publicada es la anterior. Vuelve a implementar `google-apps-script/Code.gs` y usa la URL `/exec` de la nueva versión.
+**La API responde `Acción no reconocida` al usar servicios o guardar productos.**
+La implementación publicada es la anterior (v2). Vuelve a implementar `google-apps-script/Code.gs` y usa la URL `/exec` de la nueva versión.
 
-**No aparecen los movimientos antiguos.**
-La versión anterior no tenía lectura de movimientos. La nueva la incorpora. Las filas antiguas sin `Grupo` se muestran como movimientos individuales.
+**DoralBaralt aparece con stock 0 después de actualizar.**
+Es la migración inicial: todo el stock existente de `Stock_Actual` quedó en San Martín. Edita cada producto y redistribuye las unidades en `Stock San Martín` y `Stock DoralBaralt`.
+
+**No aparecen los movimientos antiguos al filtrar por un local.**
+Los movimientos antiguos no tienen columna `Local`; solo se ven en `Todos`. Los movimientos nuevos sí guardan el local.
 
 **Un producto nuevo no tiene valor en `Precio_Bs`.**
 Esa columna no forma parte del contrato y no se escribe. Usa una fórmula por fila o `ARRAYFORMULA` en la hoja.

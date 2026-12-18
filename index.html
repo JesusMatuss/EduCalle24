@@ -361,6 +361,12 @@
         <span class="flex-1 text-left">Punto de venta</span>
       </button>
 
+      <button type="button" data-nav="servicios" class="nav-item">
+        <i data-lucide="wrench" class="h-[18px] w-[18px] shrink-0"></i>
+        <span class="flex-1 text-left">Servicios técnicos</span>
+        <span id="nav-badge-servicios" class="hidden min-w-5 rounded-full bg-amber-400/15 px-1.5 py-0.5 text-center text-[10px] font-bold text-amber-300 ring-1 ring-inset ring-amber-400/20">0</span>
+      </button>
+
       <button type="button" data-nav="movimientos" class="nav-item">
         <i data-lucide="arrow-left-right" class="h-[18px] w-[18px] shrink-0"></i>
         <span>Movimientos</span>
@@ -392,7 +398,8 @@
         <div class="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
           <i data-lucide="boxes" class="h-3.5 w-3.5"></i> Valor en inventario
         </div>
-        <p id="sidebar-valor" class="mt-1.5 font-display text-lg font-bold tabular-nums text-white">$0,00</p>
+        <p id="sidebar-local" class="mt-0.5 text-[10px] font-medium text-emerald-300/80">Todos los locales</p>
+        <p id="sidebar-valor" class="mt-1 font-display text-lg font-bold tabular-nums text-white">$0,00</p>
         <div class="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-slate-500">
           <span id="sidebar-unidades" class="tabular-nums">0 unidades</span>
           <button type="button" data-nav="inventario" class="font-semibold text-emerald-400 hover:text-emerald-300">Ver todo</button>
@@ -428,6 +435,19 @@
 
         <div id="env-badge" class="hidden sm:inline-flex"></div>
 
+        <div class="hidden items-center lg:flex">
+          <div class="relative">
+            <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500">
+              <i data-lucide="map-pin" class="h-3.5 w-3.5"></i>
+            </span>
+            <select id="local-select-desktop" data-input="local-global" class="field h-9 w-[178px] py-1.5 pl-8 pr-8 text-xs font-medium" aria-label="Filtrar por local" title="Filtrar por local">
+              <option value="todos">Todos</option>
+              <option value="SanMartin">Local San Martín</option>
+              <option value="DoralBaralt">Local DoralBaralt</option>
+            </select>
+          </div>
+        </div>
+
         <button type="button" data-action="alertas" class="icon-btn relative" aria-label="Ver alertas de stock" title="Alertas de stock">
           <i data-lucide="bell" class="h-[18px] w-[18px]"></i>
           <span id="top-alertas-count" class="absolute -right-0.5 -top-0.5 hidden min-w-4 rounded-full bg-rose-500 px-1 text-center text-[9px] font-bold leading-4 text-white">0</span>
@@ -438,6 +458,17 @@
           <span class="hidden sm:inline">Nueva venta</span>
           <span class="sm:hidden">Vender</span>
         </button>
+      </div>
+
+      <div class="flex items-center gap-2 border-t border-slate-800/50 px-4 py-2 lg:hidden">
+        <span class="flex shrink-0 items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+          <i data-lucide="map-pin" class="h-3.5 w-3.5"></i> Local
+        </span>
+        <select id="local-select-mobile" data-input="local-global" class="field h-8 min-w-0 flex-1 py-1 text-xs font-medium" aria-label="Filtrar por local" title="Filtrar por local">
+          <option value="todos">Todos</option>
+          <option value="SanMartin">Local San Martín</option>
+          <option value="DoralBaralt">Local DoralBaralt</option>
+        </select>
       </div>
     </header>
 
